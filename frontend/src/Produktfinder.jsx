@@ -1,6 +1,5 @@
-
-import { useState } from 'react';
-import { sucheProdukte } from './api.js';
+import { useState, useEffect } from 'react';
+import { sucheProdukte, holeHersteller } from './api.js';
 import './Produktfinder.css';
 
 // Zeigt einen Wert an oder einen Strich, wenn er in der Datenbank fehlt (null)
@@ -25,7 +24,14 @@ export default function Produktfinder({ setSeite }) {
     const [treffer, setTreffer] = useState(null);
     const [hinweis, setHinweis] = useState("");
     const [fehler, setFehler] = useState("");
+    const [herstellerListe, setHerstellerListe] = useState([]);
 
+
+    useEffect(() => {
+        holeHersteller()
+            .then(setHerstellerListe)
+            .catch((e) => setFehler(e.message));
+    }, []);
 
     // Änderungen der Dropdowns speichern
     function handleChange(event) {
@@ -101,11 +107,9 @@ export default function Produktfinder({ setSeite }) {
                                 onChange={handleChange}
                             >
                                 <option value="">Hersteller</option>
-                                <option>Bosch</option>
-                                <option>Siemens</option>
-                                <option>Miele</option>
-                                <option>AEG</option>
-                                <option>Beko</option>
+                                {herstellerListe.map((name) => (
+                                    <option key={name} value={name}>{name}</option>
+                                ))}
                             </select>
 
                             <select
