@@ -2,8 +2,8 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from app.db import finde_produkte
-from app.schemas import Produkt, ProduktfinderAnfrage, ProduktfinderAntwort
+from app.db import finde_produkte, hole_hersteller
+from app.schemas import Produkt, ProduktfinderAnfrage, ProduktfinderAntwort, HerstellerAntwort
 
 logger = logging.getLogger(__name__)
 
@@ -36,3 +36,16 @@ def produktfinder(anfrage: ProduktfinderAnfrage) -> ProduktfinderAntwort:
         for z in zeilen
     ]
     return ProduktfinderAntwort(treffer=treffer)
+
+
+@router.get("/hersteller", response_model=HerstellerAntwort)
+def hersteller() -> HerstellerAntwort:
+    """Liefert die Hersteller für das Kombofeld."""
+    try:
+        return HerstellerAntwort(hersteller=hole_hersteller())
+    except Exception:
+        logger.exception("Herstellerliste fehlgeschlagen")
+        raise HTTPException(
+            status_code=503,
+            detail="Die Herstellerliste ist gerade nicht erreichbar.",
+        )

@@ -26,6 +26,10 @@ def hole_produkte(limit: int = 3) -> list[dict]:
     antwort = _client.table("produkt").select("*").limit(limit).execute()
     return antwort.data
 
+def hole_hersteller() -> list[str]:
+    """Liest die verfügbaren Hersteller alphabetisch."""
+    antwort = _client.table("hersteller").select("name").order("name").execute()
+    return [z["name"] for z in antwort.data]
 
 def finde_produkte(
     hersteller: str | None = None,
