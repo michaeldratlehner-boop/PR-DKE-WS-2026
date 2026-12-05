@@ -74,14 +74,16 @@ export async function frageWartung(frage, produktId) {
 }
 
 // PDF-Anleitung an das FastAPI-Backend hochladen
-export async function uploadAnleitung(datei) {
+export async function uploadAnleitung(datei, hersteller, modell) {
     const formData = new FormData();
-    // Der Feldname "datei" muss exakt zum Parameter in upload.py passen
+    // Die Feldnamen müssen exakt zu den Parametern in wartung.py passen
     formData.append("datei", datei);
+    formData.append("hersteller", hersteller);
+    formData.append("modell", modell);
 
     let antwort;
     try {
-        antwort = await fetch(`${API_URL}/upload`, {
+        antwort = await fetch(`${API_URL}/anleitung`, {
             method: "POST",
             body: formData,
         });

@@ -84,3 +84,9 @@ class WartungAntwort(BaseModel):
     # False, wenn in der Anleitung nichts Passendes steht
     gefunden: bool = True
     hinweis: str = KI_HINWEIS
+
+class AnleitungAntwort(BaseModel):
+    """Antwort nach dem erfolgreichen Hochladen einer Bedienungsanleitung."""
+    produkt_id: int
+    hersteller: str
+    modell: str
