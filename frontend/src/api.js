@@ -142,3 +142,49 @@ export async function anmelden(email, passwort) {
 
     return daten;
 }
+
+
+// --- Waschmaschinen aus der EU-Datenbank EPREL ---
+
+// Holt bei einem Fehler den lesbaren Text aus "detail", sonst einen Standardtext
+async function fehlerAusAntwort(antwort) {
+    try {
+        const daten = await antwort.json();
+        if (typeof daten.detail === "string") return new Error(daten.detail);
+    } catch {
+        /* keine JSON-Antwort */
+    }
+    return new Error(`Backend-Fehler ${antwort.status}`);
+}
+
+// Freie Suche im Produktfinder, z.B. "Miele WK 770".
+// Das Backend sucht erst in unserer Datenbank, dann in EPREL.
+export async function sucheProdukteMitText(text) {
+    // URLSearchParams baut "?text=Miele%20WK%20770" sauber zusammen
+    const parameter = new URLSearchParams({ text: text });
+
+    let antwort;
+    try {
+        antwort = await fetch(`${API_URL}/produktfinder/suche?${parameter}`);
+    } catch {
+        throw new Error("Der Server ist nicht erreichbar.");
+    }
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
+    return antwort.json();
+}
+
+// Übernimmt eine gefundene Maschine in unsere Datenbank (Tabelle produkt)
+export async function speichereAusEprel(eprelNummer) {
+    let antwort;
+    try {
+        antwort = await fetch(`${API_URL}/eprel/speichern`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ eprel_nummer: eprelNummer }),
+        });
+    } catch {
+        throw new Error("Der Server ist nicht erreichbar.");
+    }
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
+    return antwort.json();
+}

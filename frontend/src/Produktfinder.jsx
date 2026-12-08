@@ -1,13 +1,12 @@
 
 import { useState } from 'react';
-import { sucheProdukte } from './api.js';
+import { sucheProdukte, sucheProdukteMitText } from './api.js';
+import ProduktKarte from './ProduktKarte.jsx';
 import './Produktfinder.css';
 
-// Zeigt einen Wert an oder einen Strich, wenn er in der Datenbank fehlt (null)
-function zeige(wert, einheit = "") {
-    return wert === null || wert === undefined ? "-" : `${wert}${einheit}`;
-}
-
+{/*Produktfinder: Suche über die Auswahlfelder ODER über ein Textfeld.
+   Das Backend sucht immer erst in unserer Datenbank und nur, wenn dort nichts
+   ist, in der EU-Datenbank EPREL.*/}
 export default function Produktfinder({ setSeite }) {
 
     // Speichert die ausgewählten Filter
@@ -21,10 +20,18 @@ export default function Produktfinder({ setSeite }) {
 
     //const [gesucht, setGesucht] = useState(false);
 
+    // Text der freien Suche, z.B. "Miele WK 770"
+    const [suchtext, setSuchtext] = useState("");
+
     // null = noch nicht gesucht, sonst die Liste der Treffer vom Backend
     const [treffer, setTreffer] = useState(null);
+    // "datenbank" oder "eprel": woher die Treffer kommen
+    const [quelle, setQuelle] = useState("datenbank");
+    // zusätzlicher Hinweis vom Backend, z.B. "EU-Datenbank nicht erreichbar"
+    const [meldung, setMeldung] = useState("");
     const [hinweis, setHinweis] = useState("");
     const [fehler, setFehler] = useState("");
+    const [laden, setLaden] = useState(false);
 
 
     // Änderungen der Dropdowns speichern
@@ -39,26 +46,42 @@ export default function Produktfinder({ setSeite }) {
         //setGesucht(false);
     }
 
-    // Suchanfrage auslösen
-    async function handleSearch(event) {
-        event.preventDefault();
-                setFehler("");
-
+    // Führt eine Suche aus und zeigt das Ergebnis an. Beide Suchwege nutzen das.
+    // "suche" ist die Funktion, die das Backend fragt.
+    async function sucheUndZeige(suche) {
+        setFehler("");
+        setLaden(true);
         try {
-            //neue Anfrage ans FastAPI senden
-            const antwort = await sucheProdukte(filter);
-            //Neue Ergebnisse speichern
+            const antwort = await suche();
             setTreffer(antwort.treffer);
+            setQuelle(antwort.quelle);
+            setMeldung(antwort.meldung || "");
             setHinweis(antwort.hinweis);
-            //log eigentlich nicht mehr notwendig -> Für Nachvollziehbarkeit
-            //console.log("Antwort vom Backend:", antwort);
         } catch (e) {
             // alte Ergebnisse entfernen, damit keine veralteten Karten stehen bleiben
             setTreffer(null);
+            setMeldung("");
             setHinweis("");
             setFehler(e.message);
-            //console.error("Suche fehlgeschlagen:", fehler);
+        } finally {
+            setLaden(false);
         }
+    }
+
+    // Suche über die Auswahlfelder
+    function handleSearch(event) {
+        event.preventDefault();
+        sucheUndZeige(() => sucheProdukte(filter));
+    }
+
+    // Freie Suche über das Textfeld
+    function handleTextSuche(event) {
+        event.preventDefault();
+        if (suchtext.trim().length < 2) {
+            setFehler("Bitte mindestens 2 Zeichen eingeben, z.B. Miele WK 770.");
+            return;
+        }
+        sucheUndZeige(() => sucheProdukteMitText(suchtext.trim()));
     }
 
     return (
@@ -82,17 +105,15 @@ export default function Produktfinder({ setSeite }) {
 
                 <div className="pf-inhalt">
 
-                    {/* Suchformular */}
-                    <form
-                        className="pf-formular"
-                        onSubmit={handleSearch}
-                    >
+                    {/* Weiße Box mit beiden Suchwegen */}
+                    <div className="pf-formular">
                         <p>
                             Welche Anforderungen hast du
                             an deine neue Maschine?
                         </p>
 
-                        <div className="pf-filter">
+                        {/* Suchweg 1: Auswahlfelder */}
+                        <form className="pf-filter" onSubmit={handleSearch}>
 
                             {/*Alle Abfragen sind mal mit Beispieldaten*/}
                             <select
@@ -158,16 +179,44 @@ export default function Produktfinder({ setSeite }) {
                             <button
                                 type="submit"
                                 className="pf-suchen"
+                                disabled={laden}
                             >
                                 suchen
                             </button>
-                        </div>
-                    </form>
+                        </form>
+
+                        {/* Suchweg 2: freie Suche nach Hersteller und Modell */}
+                        <form className="pf-textsuche" onSubmit={handleTextSuche}>
+                            <input
+                                aria-label="Hersteller und Modell"
+                                placeholder="oder direkt suchen, z.B. Miele WK 770"
+                                value={suchtext}
+                                onChange={(event) => setSuchtext(event.target.value)}
+                            />
+                            <button
+                                type="submit"
+                                className="pf-suchen"
+                                disabled={laden}
+                            >
+                                suchen
+                            </button>
+                        </form>
+                    </div>
 
                     {/* Ergebnisbereich 3 Spalten */}
                     <h2 className="pf-ergebnisse-titel">
                         Beste Ergebnisse
                     </h2>
+
+                    {laden && <p className="pf-hinweis">Suche läuft …</p>}
+
+                    {/* Treffer aus EPREL: erklären, woher sie kommen */}
+                    {treffer !== null && treffer.length > 0 && quelle === "eprel" && (
+                        <p className="pf-quelle">
+                            Bei uns nichts gefunden. Diese Maschinen stammen aus der
+                            EU-Datenbank EPREL und lassen sich bei uns speichern.
+                        </p>
+                    )}
 
                     <div className="pf-ergebnisse">
                         {treffer === null ? (
@@ -179,28 +228,15 @@ export default function Produktfinder({ setSeite }) {
                             </>
                         ) : (
                             treffer.map((p) => (
-                                <div className="pf-karte" key={p.produkt_id}>
-                                    <h3 className="pf-karte-titel">
-                                        {p.hersteller} {p.modell}
-                                    </h3>
-                                    <dl className="pf-karte-daten">
-                                        <dt>Bauart</dt>
-                                        <dd>{zeige(p.bauart)}</dd>
-                                        <dt>Kapazität</dt>
-                                        <dd>{zeige(p.kapazitaet_kg, " kg")}</dd>
-                                        <dt>Energieklasse</dt>
-                                        <dd>{zeige(p.energieklasse)}</dd>
-                                        <dt>Höhe</dt>
-                                        <dd>{zeige(p.hoehe_cm, " cm")}</dd>
-                                        <dt>Preis</dt>
-                                        <dd>{zeige(p.preis_eur, " €")}</dd>
-                                    </dl>
-                                </div>
+                                // Treffer aus EPREL haben noch keine produkt_id
+                                <ProduktKarte key={p.produkt_id ?? p.eprel_nummer} produkt={p} />
                             ))
                         )}
                     </div>
 
                     {fehler && <p className="pf-fehler">{fehler}</p>}
+
+                    {meldung && <p className="pf-hinweis">{meldung}</p>}
 
                     {treffer !== null && treffer.length === 0 && (
                         <p className="pf-hinweis">
