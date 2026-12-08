@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     gemini_api_key: str
     gemini_model: str
     gemini_embedding_model: str = "gemini-embedding-2"
+    # EU-Datenbank EPREL, nur für die Suche nötig. Fehlt er, startet das Backend trotzdem.
+    eprel_api_key: str | None = None
 
     # Origins, die den Harness im Browser aufrufen dürfen (Frontend, Vite)
     cors_origins: list[str] = [

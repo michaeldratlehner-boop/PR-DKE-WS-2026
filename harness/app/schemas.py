@@ -17,7 +17,10 @@ class ProduktfinderAnfrage(BaseModel):
 
 class Produkt(BaseModel):
     """Ein Treffer, so wie ihn eine Karte im Frontend braucht."""
-    produkt_id: int
+    # gesetzt, wenn die Maschine in unserer Datenbank steht
+    produkt_id: int | None = None
+    # gesetzt, wenn die Maschine aus EPREL kommt (dann kann man sie speichern)
+    eprel_nummer: str | None = None
     hersteller: str
     modell: str
     bauart: str | None = None
@@ -29,6 +32,10 @@ class Produkt(BaseModel):
 
 class ProduktfinderAntwort(BaseModel):
     treffer: list[Produkt]
+    # "datenbank" = aus unserer Tabelle produkt, "eprel" = aus der EU-Datenbank
+    quelle: str = "datenbank"
+    # zusätzlicher Hinweis, z.B. wenn EPREL nicht erreichbar war
+    meldung: str | None = None
     hinweis: str = KI_HINWEIS
 
 class BenutzerAnfrage(BaseModel):
@@ -84,3 +91,18 @@ class WartungAntwort(BaseModel):
     # False, wenn in der Anleitung nichts Passendes steht
     gefunden: bool = True
     hinweis: str = KI_HINWEIS
+
+
+# --- Waschmaschinen aus der EU-Datenbank EPREL ---
+
+class EprelSpeichernAnfrage(BaseModel):
+    """Welche Maschine aus EPREL gespeichert werden soll."""
+    # EPREL-Nummern bestehen nur aus Ziffern, z.B. "2789784"
+    eprel_nummer: str = Field(pattern=r"^\d{1,12}$")
+
+class EprelSpeichernAntwort(BaseModel):
+    produkt_id: int
+    hersteller: str
+    modell: str
+    # "neu", "aktualisiert" oder "schon_vorhanden"
+    status: str
