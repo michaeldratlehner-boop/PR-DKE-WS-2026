@@ -92,6 +92,11 @@ class WartungAntwort(BaseModel):
     gefunden: bool = True
     hinweis: str = KI_HINWEIS
 
+class AnleitungAntwort(BaseModel):
+    """Antwort nach dem erfolgreichen Hochladen einer Bedienungsanleitung."""
+    produkt_id: int
+    hersteller: str
+    modell: str
 
 # --- Waschmaschinen aus der EU-Datenbank EPREL ---
 

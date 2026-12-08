@@ -1,6 +1,5 @@
 """
 Laedt eine PDF-Bedienungsanleitung in Supabase.
-
 """
 
 import argparse
@@ -12,11 +11,21 @@ from dotenv import load_dotenv
 from pypdf import PdfReader
 from supabase import create_client
 
+# harness/ in den Python-Suchpfad aufnehmen, damit harness/app/einlesen.py gefunden wird
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "harness"))
+
+# >>> IMPORT AUS harness/app/einlesen.py (zentrale Einlese-Logik)
+from app.einlesen import (
+    dokument_anlegen as _dokument_anlegen,
+    pdf_hochladen as _pdf_hochladen,
+    produkt_sicherstellen as _produkt_sicherstellen,
+)
+
 
 def client_aufbauen():
     """Verbindung zu Supabase."""
-    projekt_ordner = Path(__file__).resolve().parent.parent
-    load_dotenv(projekt_ordner / ".env")
+    load_dotenv(ROOT / ".env")
 
     url = os.getenv("SUPABASE_URL")
     key = os.getenv("SUPABASE_KEY")
@@ -49,44 +58,19 @@ def pdf_pruefen(pdf_pfad: Path) -> int:
 
 
 def produkt_sicherstellen(client, hersteller: str, modell: str) -> int:
-    """Sucht das Produkt, legt es sonst an. Gibt die id zurueck."""
-    treffer = (
-        client.table("produkt")
-        .select("id")
-        .eq("hersteller", hersteller)
-        .eq("modell", modell)
-        .limit(1)
-        .execute()
-    )
-
-    if treffer.data:
-        produkt_id = treffer.data[0]["id"]
-        print(f"  Produkt gefunden: {hersteller} {modell} (id={produkt_id})")
-        return produkt_id
-
-    neu = (
-        client.table("produkt")
-        .insert({"hersteller": hersteller, "modell": modell})
-        .execute()
-    )
-    produkt_id = neu.data[0]["id"]
-    print(f"  Produkt neu angelegt: {hersteller} {modell} (id={produkt_id})")
+    """Wrapper fuer die CLI-Ausgabe."""
+    # >>> AUFRUF IN harness/app/einlesen.py: produkt_sicherstellen()
+    produkt_id = _produkt_sicherstellen(client, hersteller, modell)
+    print(f"  Produkt sichergestellt: {hersteller} {modell} (id={produkt_id})")
     return produkt_id
 
 
 def pdf_hochladen(client, bucket: str, produkt_id: int, pdf_pfad: Path) -> str:
-    """Laedt das PDF in den Bucket und gibt den Pfad innerhalb des Buckets zurueck."""
-    # produkt_id als Unterordner, sonst ueberschreiben sich gleiche Dateinamen
-    storage_pfad = f"{produkt_id}/{pdf_pfad.name}"
-
+    """Wrapper fuer die CLI-Ausgabe und Fehlerbehandlung."""
     try:
-        client.storage.from_(bucket).upload(
-            path=storage_pfad,
-            file=pdf_pfad.read_bytes(),
-            file_options={
-                "content-type": "application/pdf",
-                "upsert": "true",    # gleicher Pfad wird ueberschrieben
-            },
+        # >>> AUFRUF IN harness/app/einlesen.py: pdf_hochladen()
+        storage_pfad = _pdf_hochladen(
+            client, bucket, produkt_id, pdf_pfad.name, pdf_pfad.read_bytes()
         )
     except Exception as fehler:
         print(f"FEHLER beim Upload: {fehler}")
@@ -105,33 +89,10 @@ def pdf_hochladen(client, bucket: str, produkt_id: int, pdf_pfad: Path) -> str:
 def dokument_anlegen(
     client, produkt_id: int, titel: str, storage_pfad: str, typ: str
 ) -> int:
-    """Legt die dokument-Zeile an, oder aktualisiert sie, falls schon da."""
-    zeile = {
-        "produkt_id": produkt_id,
-        "typ": typ,
-        "quelle": "upload",
-        "titel": titel,
-        "datei_pfad": storage_pfad,  # Zeiger in den Bucket
-        "sprache": "de",
-    }
-
-    vorhanden = (
-        client.table("dokument")
-        .select("id")
-        .eq("datei_pfad", storage_pfad)
-        .limit(1)
-        .execute()
-    )
-
-    if vorhanden.data:
-        dokument_id = vorhanden.data[0]["id"]
-        client.table("dokument").update(zeile).eq("id", dokument_id).execute()
-        print(f"  Dokument-Zeile aktualisiert (id={dokument_id}, war schon da)")
-        return dokument_id
-
-    antwort = client.table("dokument").insert(zeile).execute()
-    dokument_id = antwort.data[0]["id"]
-    print(f"  Dokument-Zeile angelegt (id={dokument_id})")
+    """Wrapper fuer die CLI-Ausgabe."""
+    # >>> AUFRUF IN harness/app/einlesen.py: dokument_anlegen()
+    dokument_id = _dokument_anlegen(client, produkt_id, titel, storage_pfad, typ)
+    print(f"  Dokument-Zeile gespeichert (id={dokument_id})")
     return dokument_id
 
 
@@ -173,7 +134,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    titel = args.titel or args.pdf.stem   # stem = Name ohne .pdf
+    titel = args.titel or args.pdf.stem
 
     print("\n[1/5] Verbindung aufbauen")
     client, bucket = client_aufbauen()
@@ -190,6 +151,7 @@ def main() -> None:
     print("\n[5/5] Dokument-Zeile anlegen und gegenpruefen")
     dokument_id = dokument_anlegen(client, produkt_id, titel, storage_pfad, args.typ)
     gegenpruefen(client, bucket, dokument_id)
+
 
 if __name__ == "__main__":
     main()

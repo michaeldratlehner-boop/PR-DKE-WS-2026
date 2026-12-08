@@ -1,12 +1,15 @@
 import asyncio
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPException, UploadFile
 
+from app import db
 from app.config import settings
 from app.db import suche_wartungs_chunks
+# >>> IMPORT AUS harness/app/einlesen.py (Upload, Chunking & BackgroundTask-Platzhalter)
+from app.einlesen import anleitung_einlesen, embeddings_fuer_produkt
 from app.llm import generiere_embedding_async, generiere_wartungsantwort
-from app.schemas import Quelle, WartungAnfrage, WartungAntwort
+from app.schemas import AnleitungAntwort, Quelle, WartungAnfrage, WartungAntwort
 from app.traces import trace_lauf
 
 
@@ -110,3 +113,84 @@ async def wartung(anfrage: WartungAnfrage) -> WartungAntwort:
             status_code=503,
             detail="Der Wartungsassistent ist derzeit nicht erreichbar.",
         ) from None
+
+MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB Limit laut Vorgabe
+
+
+@router.post("/anleitung", response_model=AnleitungAntwort)
+async def anleitung_hochladen(
+    background_tasks: BackgroundTasks,
+    datei: UploadFile = File(...),
+    hersteller: str = Form(...),
+    modell: str = Form(...),
+    authorization: str | None = Header(default=None),
+) -> AnleitungAntwort:
+    """Lädt eine PDF-Anleitung hoch, zerlegt sie sofort in Chunks und startet Embeddings im Hintergrund."""
+    # 1. Eingaben prüfen (Hersteller, Modell, PDF-Endung)
+    hersteller = hersteller.strip()
+    modell = modell.strip()
+    if not hersteller or not modell:
+        raise HTTPException(
+            status_code=400,
+            detail="Hersteller und Modell dürfen nicht leer sein.",
+        )
+
+    dateiname = datei.filename or ""
+    if not dateiname.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=400,
+            detail="Es sind nur PDF-Dateien erlaubt.",
+        )
+
+    # 2. Datei einlesen und Größe prüfen (max. 20 MB)
+    pdf_bytes = await datei.read()
+    if not pdf_bytes:
+        raise HTTPException(status_code=400, detail="Die Datei ist leer.")
+    if len(pdf_bytes) > MAX_PDF_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Die PDF-Datei darf maximal 20 MB groß sein.",
+        )
+
+    # 3. Synchrones Hochladen + Chunking im Worker-Thread (Volltextsuche funktioniert sofort)
+    try:
+        # >>> AUFRUF IN harness/app/einlesen.py: anleitung_einlesen()
+        produkt_id, _dokument_id = await asyncio.to_thread(
+            anleitung_einlesen,
+            dateiname,
+            pdf_bytes,
+            hersteller,
+            modell,
+        )
+    except Exception:
+        logger.exception("Einlesen der Anleitung fehlgeschlagen")
+        raise HTTPException(
+            status_code=500,
+            detail="Die Anleitung konnte nicht verarbeitet werden.",
+        ) from None
+
+    # 4. Optional: Wenn ein gültiges Bearer-Token mitgeschickt wurde, Maschine im Konto speichern (Paket A)
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        # >>> AUFRUF IN harness/app/db.py (Funktionen aus Paket A, falls bereits gemergt)
+        benutzer_aus_token = getattr(db, "benutzer_aus_token", None)
+        verknuepfe_maschine = getattr(db, "verknuepfe_maschine", None)
+        if token and benutzer_aus_token and verknuepfe_maschine:
+            try:
+                user_id = await asyncio.to_thread(benutzer_aus_token, token)
+                await asyncio.to_thread(verknuepfe_maschine, user_id, produkt_id)
+            except Exception:
+                logger.warning(
+                    "Maschine konnte nicht mit Benutzer verknüpft werden.",
+                    exc_info=True,
+                )
+
+    # 5. Embeddings asynchron im Hintergrund berechnen lassen (Paket C)
+    # >>> AUFRUF IN harness/app/einlesen.py: embeddings_fuer_produkt()
+    background_tasks.add_task(embeddings_fuer_produkt, produkt_id)
+
+    return AnleitungAntwort(
+        produkt_id=produkt_id,
+        hersteller=hersteller,
+        modell=modell,
+    )

@@ -21,7 +21,6 @@ app.add_middleware(
 app.include_router(produktfinder.router)
 app.include_router(chat.router)
 app.include_router(wartung.router)
-app.include_router(upload.router)
 # Registrierung und Anmeldung
 app.include_router(benutzer.router)
 # Waschmaschinen aus der EU-Datenbank EPREL suchen und speichern
