@@ -188,3 +188,21 @@ export async function speichereAusEprel(eprelNummer) {
     if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return antwort.json();
 }
+
+// Gespeicherte Waschmaschinen des angemeldeten Benutzers laden
+export async function holeMeineMaschinen(token) {
+    const antwort = await fetch(`${API_URL}/meine-maschinen`, {
+        method: "GET",
+        headers: {
+            //Verbindung mit angemeldetem Benutzer
+            Authorization: `Bearer ${token}`
+        }
+    });
+
+    if (!antwort.ok) {
+        throw new Error("Meine Waschmaschinen konnten nicht geladen werden.");
+    }
+
+    return await antwort.json();
+}
+

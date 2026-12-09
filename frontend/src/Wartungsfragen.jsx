@@ -1,9 +1,9 @@
 
-import { useState, useRef } from 'react';
-import { frageWartung, uploadAnleitung} from './api.js';
+import {useState, useRef, useEffect} from 'react';
+import { frageWartung, uploadAnleitung, holeMeineMaschinen} from './api.js';
 import './Wartungsfragen.css';
 
-export default function Wartungsfragen({ setSeite }) {
+export default function Wartungsfragen({ setSeite, benutzer }) {
 
     // Speichert die eingegebene Frage
     const [frage, setFrage] = useState("");
@@ -11,17 +11,14 @@ export default function Wartungsfragen({ setSeite }) {
     // Speichert den Namen der ausgewählten PDF-Datei
     const [datei, setDatei] = useState(null);
 
-    // Bestimmt, ob die Antwortansicht angezeigt wird
-    const [antwortAnzeigen, setAntwortAnzeigen] = useState(false);
-
-    // Speichert die tatsächliche Antwort von FastAPI
-    const [antwort, setAntwort] = useState("");
+    // Speichert alle bisherigen Fragen und Antworten
+    const [verlauf, setVerlauf] = useState([]);
 
     // Speichert eine mögliche Fehlermeldung
-        const [fehler, setFehler] = useState("");
+    const [fehler, setFehler] = useState("");
 
     // Zeigt an, ob die Anfrage gerade verarbeitet wird
-        const [laden, setLaden] = useState(false);
+    const [laden, setLaden] = useState(false);
 
     // Speichert die ID der ausgewählten Waschmaschine
     const [produktId, setProduktId] = useState("");
@@ -29,9 +26,39 @@ export default function Wartungsfragen({ setSeite }) {
     // Referenz auf das Datei-Eingabefeld
     const dateiInput = useRef(null);
 
+    //Informationen zur Waschmaschine, die neu hochgeladen werden
+    const [hersteller, setHersteller] = useState("");
+    const [modell, setModell] = useState("");
+
     // Status für den PDF-Upload
     const [uploadLaden, setUploadLaden] = useState(false);
     const [uploadStatus, setUploadStatus] = useState("");
+
+    // Speichert die Waschmaschinen des angemeldeten Benutzers
+    const [maschinen, setMaschinen] = useState([]);
+
+    // Maschinen laden, wenn der Benutzer angemeldet ist
+    useEffect(() => {
+
+        // Ohne Anmeldung keine gespeicherten Maschinen laden
+        if (!benutzer?.token) {
+            setMaschinen([]);
+            return;
+        }
+
+        async function ladeMaschinen() {
+            try {
+                // Token zeigt dem Backend, zu welchem Benutzer die Maschinen gehören
+                const daten = await holeMeineMaschinen(benutzer.token);
+                setMaschinen(daten);
+            } catch (error) {
+                setFehler(error.message);
+            }
+        }
+
+        ladeMaschinen();
+
+    }, [benutzer?.token]);
 
     // Zurück zur Startseite
     function handleClickBack() {
@@ -60,16 +87,24 @@ export default function Wartungsfragen({ setSeite }) {
 
     // Frage absenden
     async function handleSubmit(event) {
+        // Verhindert, dass die Webseite beim Absenden neu geladen wird
         event.preventDefault();
 
-        // Prüfen, ob Frage und Produkt-ID gültig sind
-        if (frage.trim().length < 3 || !Number.isInteger(Number(produktId))
-            || Number(produktId) <= 0) {
-            setFehler("Bitte gültige Frage und Produkt-ID eingeben.");
+        if (!produktId) {
+            setFehler("Bitte zuerst eine Waschmaschine auswählen.");
+            return;
+        }
+
+        //überprüfen, ob etwas eingegeben wurde
+        if (frage.trim().length < 3) {
+            setFehler("Bitte eine Frage mit mindestens 3 Zeichen eingeben.");
             return;
         }
         setLaden(true);
         setFehler("");
+
+        // Frage zwischenspeichern
+        const gestellteFrage = frage.trim();
 
         try {
             // Anfrage an das Backend senden -> Anwendung der Funktion aus api.js
@@ -79,12 +114,14 @@ export default function Wartungsfragen({ setSeite }) {
                 Number(produktId)
             );
 
-            // Antwort von FastAPI speichern - daten.antwort wird direkt auf den
-            // Antworttext von Json zugeriffen
-            setAntwort(daten.antwort);
-
-            // Antwortansicht öffnen
-            setAntwortAnzeigen(true);
+            // Frage und Antwort zum bisherigen Verlauf hinzufügen
+            setVerlauf((bisher) => [
+                ...bisher,
+                {
+                    frage: gestellteFrage,
+                    antwort: daten.antwort
+                }
+            ]);
 
             // Eingabefeld nach erfolgreicher Antwort leeren
             setFrage("");
@@ -97,27 +134,56 @@ export default function Wartungsfragen({ setSeite }) {
         }
     }
 
-    // Ausgewählte PDF-Datei an das Backend senden
+    // Betriebsanleitung hochladen
     async function handleFileUpload() {
+        //Kein Upload , wenn keine Datei ausgewählt wurde
         if (!datei) return;
+
+        if (!hersteller.trim() || !modell.trim()) {
+            setFehler("Bitte Hersteller und Modell eingeben.");
+            return;
+        }
 
         setUploadLaden(true);
         setFehler("");
         setUploadStatus("");
 
         try {
-            const daten = await uploadAnleitung(datei);
-           setProduktId(String(daten.produkt_id)); // <-- füllt das Feld automatisch aus
-            setUploadStatus(
-                `Hochgeladen (Produkt-ID: ${daten.produkt_id}, Dokument-ID: ${daten.dokument_id}). ${daten.hinweis}`
+            // PDF, Hersteller, Modell und Token an Backend senden
+            const daten = await uploadAnleitung(
+                datei,
+                hersteller,
+                modell,
+                benutzer?.token
             );
-            // Dateiauswahl nach erfolgreichem Upload zurücksetzen
+
+            // Neue Maschine zur Auswahlliste hinzufügen kontrolliert bzgl Duplikat
+            setMaschinen((bisherigeMaschinen) => [
+                ...bisherigeMaschinen.filter(
+                    (maschine) =>
+                        String(maschine.produkt_id ?? maschine.id) !==
+                        String(daten.produkt_id)
+                ),
+                daten
+            ]);
+
+            // Neue Maschine automatisch auswählen
+            setProduktId(String(daten.produkt_id));
+
+            // Erfolgsmeldung
+            setUploadStatus(
+                `${daten.hersteller} ${daten.modell} wurde erfolgreich hochgeladen.`
+            );
+
+            // Eingabefelder zurücksetzen
             setDatei(null);
-            if (dateiInput.current) {
-                dateiInput.current.value = "";
-            }
+            setHersteller("");
+            setModell("");
+            dateiInput.current.value = "";
+
         } catch (error) {
             setFehler(error.message);
+
         } finally {
             setUploadLaden(false);
         }
@@ -141,114 +207,68 @@ export default function Wartungsfragen({ setSeite }) {
                     </div>
                 </div>
 
-                {/* Inhaltsbereich */}
-                <div className="wf-inhalt">
+                {/* Inhaltsbereich aufgeteilt in 2 Spalten*/}
+                <div className="wf-spalten">
 
-                    {/* Erste Ansicht */}
-                    {!antwortAnzeigen && (
-                        <h1 className="wf-haupttitel">
-                            Wie kann ich dir helfen?
-                        </h1>
-                    )}
+                    {/* Linke Spalte */}
+                    <div className="wf-links">
 
-                    {/* Zweite Ansicht: Antwortbereich */}
-                    {antwortAnzeigen && (
-                        <div className="wf-antwort">
-                            <p>{antwort}</p>
-                        </div>
-                    )}
+                        <h3>Waschmaschine</h3>
 
-                    {/* Eingabebereich des "Prompts"*/}
-                    <form
-                        className={
-                            antwortAnzeigen
-                                ? "wf-formular wf-formular-antwort"
-                                : "wf-formular"
-                        }
-                        onSubmit={handleSubmit}
-                    >
-                        {/* Produkt-ID für die Zuordnung der Waschmaschine - noch abklären,ob das so bleibt*/}
-                        <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            placeholder="Produkt-ID eingeben"
+                        <select
+                            className="wf-produkt-id"
                             value={produktId}
                             onChange={(event) => setProduktId(event.target.value)}
-                            className="wf-produkt-id"
-                        />
-                        <div className="wf-fragenkasten">
+                        >
+                            <option value="">Maschine auswählen</option>
 
-                    <textarea
-                        className="wf-eingabe"
-                        placeholder="Stelle deine Frage..."
-                        aria-label="Wartungsfrage"
-                        value={frage}
-                        onChange={(event) =>
-                            setFrage(event.target.value)
-                        }
-                    />
-
-                        <div className="wf-aktionen">
-
-                            {!antwortAnzeigen && (
-                                <>
-                                    {/* PDF-Datei hochladen*/}
-                                    <input
-                                        type="file"
-                                        accept=".pdf,application/pdf"
-                                        ref={dateiInput}
-                                        onChange={handleFileChange}
-                                        style={{display: "none"}}
-                                    />
-
-                                    <button
-                                        type="button"
-                                        className="wf-upload"
-                                        onClick={handleUpload}
-                                    >
-                                        Betriebsanleitung hochladen
-                                    </button>
-                                </>
-                            )}
-
-                            <button
-                                type="submit"
-                                className="wf-senden"
-                            >
-                                {antwortAnzeigen
-                                    ? "Antworten"
-                                    : "Antworten finden"}
-                            </button>
-                        </div>
-                        </div>
-                    </form>
-
-                    {/* Ladeanzeige */}
-                    {laden && (
-                        <p>Antwort wird erstellt...</p>
-                    )}
-
-                    {/* Fehlermeldung */}
-                    {fehler && (
-                        <p className="wf-fehler">{fehler}</p>
-                    )}
-
-                    {/* Ausgewählte Datei */}
-                    {datei && !antwortAnzeigen && (
-                        <div className="wf-datei">
-                            <span>Ausgewählt: {datei.name}</span>
-
-                            <div>
-                                <button
-                                    type="button"
-                                    onClick={handleFileUpload}
-                                    disabled={uploadLaden}
-                                    style={{ marginRight: "8px", backgroundColor: "#d1efc9" }}
+                            {/* Für jede eigene Waschmaschine einen Eintrag anzeigen. */}
+                            {maschinen.map((maschine) => (
+                                <option
+                                    key={maschine.produkt_id ?? maschine.id}
+                                    value={maschine.produkt_id ?? maschine.id}
                                 >
-                                    {uploadLaden ? "Lädt hoch..." : "Hochladen"}
-                                </button>
+                                    ID {maschine.produkt_id ?? maschine.id} – {maschine.hersteller} {maschine.modell}
+                                </option>
+                            ))}
+                        </select>
 
+                        <p className="wf-upload-titel">Neue Anleitung hochladen</p>
+
+                        <input
+                            type="text"
+                            placeholder="Hersteller"
+                            value={hersteller}
+                            onChange={(event) => setHersteller(event.target.value)}
+                        />
+
+                        <input
+                            type="text"
+                            placeholder="Modell"
+                            value={modell}
+                            onChange={(event) => setModell(event.target.value)}
+                        />
+
+                        <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            ref={dateiInput}
+                            onChange={handleFileChange}
+                            style={{ display: "none" }}
+                        />
+
+                        <button
+                            type="button"
+                            className="wf-datei-auswahl"
+                            onClick={handleUpload}
+                            disabled={uploadLaden}
+                        >
+                            PDF auswählen
+                        </button>
+
+                        {datei && (
+                            <div className="wf-datei">
+                                <span>{datei.name}</span>
                                 <button
                                     type="button"
                                     onClick={handleDeleteFile}
@@ -257,15 +277,83 @@ export default function Wartungsfragen({ setSeite }) {
                                     Entfernen
                                 </button>
                             </div>
-                        </div>
-                    )}
+                        )}
 
-                    {/* Erfolgsstatus nach dem Upload */}
-                    {uploadStatus && (
-                        <p className="wf-dateiname">{uploadStatus}</p>
-                    )}
-            </div>
+                        <button
+                            type="button"
+                            className="wf-upload-button"
+                            onClick={handleFileUpload}
+                            disabled={uploadLaden || !datei}
+                        >
+                            {uploadLaden
+                                ? "Anleitung wird verarbeitet …"
+                                : "Hochladen"}
+                        </button>
 
+                        {uploadStatus && (
+                            <p className="wf-dateiname">{uploadStatus}</p>
+                        )}
+
+                        <p className="wf-login-hinweis">
+                            Registriere dich, um deine Waschmaschinen zu speichern
+                            und später wieder auszuwählen.
+                            Fragen kannst du auch ohne Anmeldung stellen.
+                        </p>
+                    </div>
+
+
+                    {/* Rechte Spalte */}
+                    <div className="wf-rechts">
+
+                        <h1 className="wf-haupttitel">
+                            Wie kann ich dir helfen?
+                        </h1>
+
+                        {/* Bisherige Fragen und Antworten */}
+                        {verlauf.map((eintrag, index) => (
+                            <div className="wf-antwort" key={index}>
+
+                                <p>
+                                    <strong>Frage:</strong> {eintrag.frage}
+                                </p>
+
+                                <p>
+                                    <strong>Antwort:</strong> {eintrag.antwort}
+                                </p>
+
+                            </div>
+                        ))}
+                        {/* Frage eingeben */}
+                        <form className="wf-formular" onSubmit={handleSubmit}>
+                            <div className="wf-fragenkasten">
+
+                        <textarea
+                            className="wf-eingabe"
+                            placeholder="Stelle deine Frage..."
+                            value={frage}
+                            onChange={(event) => setFrage(event.target.value)}
+                        />
+
+                                <div className="wf-aktionen">
+                                    <button
+                                        type="submit"
+                                        className="wf-senden"
+                                        disabled={laden}
+                                    >
+                                        {laden ? "Antwort wird erstellt..." : "Antworten finden"}
+                                    </button>
+                                </div>
+
+                            </div>
+                        </form>
+
+                        {/* Fehlermeldung */}
+                        {fehler && (
+                            <p className="wf-fehler">{fehler}</p>
+                        )}
+
+                    </div>
+                </div>
             </div>
 
             {/*KI-HInweis*/}
@@ -274,4 +362,5 @@ export default function Wartungsfragen({ setSeite }) {
             </p>
         </section>
     );
+
 }

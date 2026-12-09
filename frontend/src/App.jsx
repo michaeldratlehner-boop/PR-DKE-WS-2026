@@ -21,7 +21,9 @@ export default function App() {
                 <Produktfinder setSeite={setSeite} />}
 
             {seite === "wartung" &&
-                <Wartungsfragen setSeite={setSeite} />}
+                <Wartungsfragen
+                    setSeite={setSeite} benutzer={benutzer}
+                />}
 
             {seite === "anmeldung" &&
                 <Anmeldung setSeite={setSeite} setBenutzer={setBenutzer} />}
