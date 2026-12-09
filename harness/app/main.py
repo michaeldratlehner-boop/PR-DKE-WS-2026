@@ -4,7 +4,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 
 from app.config import settings
-from app.routers import produktfinder, chat, wartung, upload
 
 from app.routers import produktfinder, chat, wartung, benutzer, eprel
 
