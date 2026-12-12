@@ -81,3 +81,141 @@
     align-items: center;
     gap: 10px;
 }
+
+/* Eingabefelder für die Waschmaschinensuche */
+.b-suche {
+    display: flex;
+    gap: 12px;
+    margin: 15px 0;
+}
+
+.b-suche input {
+    width: 50%;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 12px;
+    box-sizing: border-box;
+}
+
+/* Button für die Anleitungssuche */
+.b-suchen {
+    background-color: #d1efc9;
+    border: none;
+    border-radius: 12px;
+    padding: 12px 25px;
+    cursor: pointer;
+}
+
+.b-suchen:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Hinweis zum manuellen Upload */
+.b-hinweis {
+    margin-top: 25px;
+    color: #777;
+    font-size: 13px;
+}
+
+
+/* Link zur Betriebsanleitung */
+.b-link-bereich {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.b-link-bereich input {
+    flex: 1;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 12px;
+}
+
+.b-link-button {
+    background-color: #d1efc9;
+    border: none;
+    border-radius: 12px;
+    padding: 10px;
+    cursor: pointer;
+}
+
+.b-link-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.b-oder {
+    color: #777;
+    font-size: 13px;
+    margin: 12px 0;
+}
+
+
+/* Abmelden-Button */
+.b-abmelden {
+    background-color: #c0392b;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 10px 20px;
+    cursor: pointer;
+}
+
+
+/* Bereich für den manuellen PDF-Upload */
+.b-upload-bereich {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.b-upload-bereich h3 {
+    font-size: 15px;
+}
+
+/* Eingabefelder für Hersteller und Modell */
+.b-upload-bereich > input {
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 12px;
+}
+
+/* Button zum Hochladen */
+.b-hochladen {
+    background-color: #d1efc9;
+    color: #111;
+    border: none;
+    border-radius: 12px;
+    padding: 12px;
+    cursor: pointer;
+}
+
+.b-hochladen:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Anklickbare Waschmaschinen */
+.b-maschine {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 10px;
+    background-color: #e1e4ec;
+    color: #111;
+    border: none;
+    border-radius: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.b-maschine:hover {
+    background-color: #d1efc9;
+}
+
+

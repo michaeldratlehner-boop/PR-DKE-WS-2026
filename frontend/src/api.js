@@ -206,3 +206,24 @@ export async function holeMeineMaschinen(token) {
     return await antwort.json();
 }
 
+// Sucht eine Betriebsanleitung nach Hersteller und Modell
+export async function sucheAnleitung(hersteller, modell) {
+
+    const antwort = await fetch(`${API_URL}/anleitung/suchen`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            hersteller: hersteller,
+            modell: modell
+        })
+    });
+
+    if (!antwort.ok) {
+        throw new Error("Anleitungssuche noch nicht verfügbar.");
+    }
+
+    return await antwort.json();
+}
+

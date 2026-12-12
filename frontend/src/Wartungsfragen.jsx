@@ -3,7 +3,7 @@ import {useState, useRef, useEffect} from 'react';
 import { frageWartung, uploadAnleitung, holeMeineMaschinen} from './api.js';
 import './Wartungsfragen.css';
 
-export default function Wartungsfragen({ setSeite, benutzer }) {
+export default function Wartungsfragen({ setSeite, benutzer, aktuelleMaschineId }) {
 
     // Speichert die eingegebene Frage
     const [frage, setFrage] = useState("");
@@ -20,8 +20,10 @@ export default function Wartungsfragen({ setSeite, benutzer }) {
     // Zeigt an, ob die Anfrage gerade verarbeitet wird
     const [laden, setLaden] = useState(false);
 
-    // Speichert die ID der ausgewählten Waschmaschine
-    const [produktId, setProduktId] = useState("");
+    // Übernimmt die Maschine, die unter Mein Konto, Benutzerseite ausgewählt wurde
+    const [produktId, setProduktId] = useState(
+        String(aktuelleMaschineId ?? "")
+    );
 
     // Referenz auf das Datei-Eingabefeld
     const dateiInput = useRef(null);
@@ -37,6 +39,7 @@ export default function Wartungsfragen({ setSeite, benutzer }) {
     // Speichert die Waschmaschinen des angemeldeten Benutzers
     const [maschinen, setMaschinen] = useState([]);
 
+    /* Paket A fehlt noch: Maschinenliste später aktualisieren
     // Maschinen laden, wenn der Benutzer angemeldet ist
     useEffect(() => {
 
@@ -59,6 +62,7 @@ export default function Wartungsfragen({ setSeite, benutzer }) {
         ladeMaschinen();
 
     }, [benutzer?.token]);
+    */
 
     // Zurück zur Startseite
     function handleClickBack() {
@@ -157,15 +161,11 @@ export default function Wartungsfragen({ setSeite, benutzer }) {
                 benutzer?.token
             );
 
-            // Neue Maschine zur Auswahlliste hinzufügen kontrolliert bzgl Duplikat
-            setMaschinen((bisherigeMaschinen) => [
-                ...bisherigeMaschinen.filter(
-                    (maschine) =>
-                        String(maschine.produkt_id ?? maschine.id) !==
-                        String(daten.produkt_id)
-                ),
-                daten
-            ]);
+            /* Paket A fehlt noch: Maschinenliste später aktualisieren
+            // Gespeicherte Waschmaschinen erneut aus dem Backend laden
+            const meineMaschinen = await holeMeineMaschinen(benutzer.token);
+            setMaschinen(meineMaschinen);
+    */
 
             // Neue Maschine automatisch auswählen
             setProduktId(String(daten.produkt_id));
