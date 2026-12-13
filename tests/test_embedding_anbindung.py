@@ -148,14 +148,28 @@ class RouterTests(unittest.TestCase):
         llm.generiere_wartungsantwort = self.antwort
         config.settings = SimpleNamespace(gemini_embedding_model='gemini-embedding-2')
         trace_modul.trace_lauf = partial(traces.trace_lauf, verzeichnis=self.temp.name)
+        einlesen = ModuleType('app.einlesen')
+        einlesen.anleitung_einlesen = Mock(return_value=(7, 42))
+        einlesen.embeddings_fuer_produkt = Mock()
+        self.einlesen = einlesen
         with patch.dict('sys.modules', {
             'app': app, 'app.db': db, 'app.llm': llm, 'app.config': config,
-            'app.schemas': schemas, 'app.traces': trace_modul,
+            'app.schemas': schemas, 'app.traces': trace_modul, 'app.einlesen': einlesen,
         }):
             router = laden('integration_wartung', 'harness/app/routers/wartung.py')
         api = FastAPI()
         api.include_router(router.router)
         self.client = TestClient(api)
+
+    def test_upload_startet_embeddings_fuer_das_hochgeladene_produkt(self):
+        r = self.client.post(
+            '/anleitung',
+            data={'hersteller': 'Miele', 'modell': 'Testmodell'},
+            files={'datei': ('test.pdf', b'PDF-Testdaten', 'application/pdf')},
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['produkt_id'], 7)
+        self.einlesen.embeddings_fuer_produkt.assert_called_once_with(7)
 
     def lese_trace(self):
         dateien = list(Path(self.temp.name).glob('*.jsonl'))

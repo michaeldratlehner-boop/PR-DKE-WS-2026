@@ -228,11 +228,25 @@ def anleitung_einlesen(
 
 
 def embeddings_fuer_produkt(produkt_id: int) -> None:
-    """
-    BackgroundTask-Platzhalter für Paket C.
-    Wird dort durch den Aufruf von ergaenze_embeddings aus scripts/embeddings_ergaenzen.py ersetzt.
-    """
+    """Ergänzt fehlende Embeddings nach dem Upload im Hintergrund."""
+    from app.llm import generiere_embedding
+    from scripts.embeddings_ergaenzen import ergaenze_embeddings
+
+    try:
+        gefunden, gespeichert = ergaenze_embeddings(
+            client,
+            generiere_embedding,
+            schreiben=True,
+            produkt_id=produkt_id,
+        )
+    except Exception:
+        logger.exception(
+            "Embedding-Verarbeitung für Produkt %s fehlgeschlagen.",
+            produkt_id,
+        )
+        raise
+
     logger.info(
-        "BackgroundTask embeddings_fuer_produkt(%s) aufgerufen (Paket C noch ausständig).",
-        produkt_id,
+        "Produkt %s: %s von %s fehlenden Embeddings gespeichert.",
+        produkt_id, gespeichert, gefunden,
     )
