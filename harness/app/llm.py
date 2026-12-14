@@ -207,7 +207,7 @@ BEFOLGE DIESE REGELN STRIKT:
             protokoll = nullcontext()
 
         try:
-            with protokoll:
+            with protokoll as versuch:
                 antwort = await _client.aio.models.generate_content(
                     model=modell,
                     contents=prompt,
@@ -215,6 +215,14 @@ BEFOLGE DIESE REGELN STRIKT:
                         system_instruction=system_prompt
                     ),
                 )
+
+                # Tokenverbrauch für die Evaluierung speichern
+                usage = getattr(antwort, "usage_metadata", None)
+
+                if lauf is not None and versuch is not None and usage is not None:
+                    tokens = usage.model_dump(mode="json", exclude_none=True) or None
+                    versuch["tokenverbrauch"] = tokens
+                    lauf["tokenverbrauch"] = tokens
 
                 return antwort.text or "weiß ich nicht"
 
