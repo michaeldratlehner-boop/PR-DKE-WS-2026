@@ -43,10 +43,23 @@ export async function sucheProdukte(filter) {
         throw new Error(text);
     }
 
-
     return antwort.json();
 }
 
+// Holt die verfügbaren Hersteller für das Kombofeld.
+export async function holeHersteller() {
+    let antwort;
+    try {
+        antwort = await fetch(`${API_URL}/hersteller`);
+    } catch {
+        throw new Error("Der Server ist nicht erreichbar.");
+    }
+    if (!antwort.ok) {
+        throw new Error("Herstellerliste konnte nicht geladen werden.");
+    }
+    const daten = await antwort.json();
+    return daten.hersteller;
+}
 
 // Wartungsfrage an das FastAPI-Backend senden
 //export -> damit andere die Funktion importieren können,

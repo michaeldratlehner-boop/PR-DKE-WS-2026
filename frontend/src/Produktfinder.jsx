@@ -1,6 +1,5 @@
-
-import { useState } from 'react';
-import { sucheProdukte, sucheProdukteMitText } from './api.js';
+import { useState, useEffect } from 'react';
+import { sucheProdukte, sucheProdukteMitText, holeHersteller } from './api.js';
 import ProduktKarte from './ProduktKarte.jsx';
 import './Produktfinder.css';
 
@@ -31,8 +30,16 @@ export default function Produktfinder({ setSeite }) {
     const [meldung, setMeldung] = useState("");
     const [hinweis, setHinweis] = useState("");
     const [fehler, setFehler] = useState("");
+  
     const [laden, setLaden] = useState(false);
+  
+    const [herstellerListe, setHerstellerListe] = useState([]);
 
+    useEffect(() => {
+        holeHersteller()
+            .then(setHerstellerListe)
+            .catch((e) => setFehler(e.message));
+    }, []);
 
     // Änderungen der Dropdowns speichern
     function handleChange(event) {
@@ -122,11 +129,9 @@ export default function Produktfinder({ setSeite }) {
                                 onChange={handleChange}
                             >
                                 <option value="">Hersteller</option>
-                                <option>Bosch</option>
-                                <option>Siemens</option>
-                                <option>Miele</option>
-                                <option>AEG</option>
-                                <option>Beko</option>
+                                {herstellerListe.map((name) => (
+                                    <option key={name} value={name}>{name}</option>
+                                ))}
                             </select>
 
                             <select
