@@ -9,28 +9,24 @@ fts fuellt Postgres selbst, die Volltextsuche geht also sofort.
 """
 
 import argparse
-import io
-import logging
 import os
 import sys
-import warnings
 from pathlib import Path
 
 from dotenv import load_dotenv
-from pypdf import PdfReader
 from supabase import create_client
 
-# pypdf warnt bei Herstellerschriften staendig, das stoert nur
-logging.getLogger("pypdf").setLevel(logging.ERROR)
-warnings.filterwarnings("ignore")
+# harness/ in den Python-Suchpfad aufnehmen, damit harness/app/einlesen.py gefunden wird
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "harness"))
 
-ZIEL_LAENGE = 800      # so lang soll ein Absatz ungefaehr werden
-MINDEST_LAENGE = 80    # kuerzeres ist meist nur Seitenzahl oder Kopfzeile
+# >>> IMPORT AUS harness/app/einlesen.py (zentrale Chunking-Logik)
+from app.einlesen import alte_chunks_loeschen, dokument_zerlegen
 
 
 def client_aufbauen():
     """Verbindung zu Supabase."""
-    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    load_dotenv(ROOT / ".env")
 
     url = os.getenv("SUPABASE_URL")
     key = os.getenv("SUPABASE_KEY")
@@ -42,91 +38,19 @@ def client_aufbauen():
     return create_client(url, key), os.getenv("SUPABASE_BUCKET", "anleitungen")
 
 
-def seiten_lesen(pdf_bytes):
-    """Gibt [(seitenzahl, text), ...] zurueck."""
-    leser = PdfReader(io.BytesIO(pdf_bytes))
-
-    seiten = []
-    for nummer, seite in enumerate(leser.pages, start=1):
-        seiten.append((nummer, seite.extract_text() or ""))
-    return seiten
-
-
-def abschnitt_der_seite(text):
-    """Erste kurze Zeile der Seite = Kapitelname. Geraten, reicht aber."""
-    for zeile in text.split("\n"):
-        zeile = zeile.strip()
-        if zeile and len(zeile) < 60:    # laengeres ist Fliesstext
-            return zeile
-    return ""
-
-
-def seite_in_absaetze(text):
-    """Schneidet den Seitentext in Stuecke von etwa ZIEL_LAENGE Zeichen."""
-    stuecke = []
-    aktuell = ""
-
-    for zeile in text.split("\n"):
-        zeile = zeile.strip()
-        if not zeile:
-            continue
-
-        if len(aktuell) + len(zeile) + 1 <= ZIEL_LAENGE:
-            aktuell = (aktuell + " " + zeile).strip()
-        else:
-            # voll -> abschliessen und neu anfangen
-            if len(aktuell) >= MINDEST_LAENGE:
-                stuecke.append(aktuell)
-            aktuell = zeile
-
-    # Rest nicht vergessen
-    if len(aktuell) >= MINDEST_LAENGE:
-        stuecke.append(aktuell)
-
-    return stuecke
-
-
-def dokument_zerlegen(client, bucket, dokument):
-    """Laedt ein PDF und baut daraus die chunk-Zeilen."""
-    print(f"  Lade {dokument['datei_pfad']} ...")
-    pdf_bytes = client.storage.from_(bucket).download(dokument["datei_pfad"])
-
-    zeilen = []
-    for seitenzahl, text in seiten_lesen(pdf_bytes):
-        abschnitt = abschnitt_der_seite(text)
-
-        for stueck in seite_in_absaetze(text):
-            zeilen.append({
-                "dokument_id": dokument["id"],
-                "seite": seitenzahl,
-                "abschnitt": abschnitt,
-                "inhalt": stueck,
-            })
-
-    return zeilen
-
-
-def alte_chunks_loeschen(client, dokument_id):
-    """Alte Absaetze weg, sonst liegt nach einem zweiten Lauf alles doppelt da."""
-    vorhanden = client.table("chunk").select("id").eq("dokument_id", dokument_id).execute()
-
-    if vorhanden.data:
-        client.table("chunk").delete().eq("dokument_id", dokument_id).execute()
-
-    return len(vorhanden.data)
-
-
 def main():
     parser = argparse.ArgumentParser(description="Fuellt die Tabelle chunk aus den PDFs.")
-    parser.add_argument("--schreiben", action="store_true",
-                        help="wirklich speichern (sonst nur anzeigen)")
+    parser.add_argument(
+        "--schreiben",
+        action="store_true",
+        help="wirklich speichern (sonst nur anzeigen)",
+    )
     args = parser.parse_args()
 
     print("\n[1/3] Verbindung aufbauen")
     client, bucket = client_aufbauen()
 
     print("\n[2/3] Dokumente holen")
-    # produkt(...) ist ein JOIN, damit Hersteller und Modell mitkommen
     dokumente = (
         client.table("dokument")
         .select("id, typ, titel, datei_pfad, produkt(hersteller, modell)")
@@ -140,13 +64,17 @@ def main():
 
     for dokument in dokumente:
         produkt = dokument.get("produkt") or {}
-        print(f"\n  --- dokument {dokument['id']}: {produkt.get('hersteller')} "
-              f"{produkt.get('modell')} ({dokument['typ']}) ---")
+        print(
+            f"\n  --- dokument {dokument['id']}: {produkt.get('hersteller')} "
+            f"{produkt.get('modell')} ({dokument['typ']}) ---"
+        )
 
         if not dokument.get("datei_pfad"):
             print("  Keine Datei - uebersprungen.")
             continue
 
+        print(f"  Lade {dokument['datei_pfad']} ...")
+        # >>> AUFRUF IN harness/app/einlesen.py: dokument_zerlegen()
         zeilen = dokument_zerlegen(client, bucket, dokument)
         gesamt += len(zeilen)
 
@@ -154,18 +82,17 @@ def main():
         schnitt = sum(laengen) / len(laengen) if laengen else 0
         print(f"  {len(zeilen)} Absaetze, im Schnitt {schnitt:.0f} Zeichen")
 
-        # zwei Beispiele zur Kontrolle
         for b in zeilen[:2]:
             print(f"    S.{b['seite']} [{b['abschnitt'][:28]}] {b['inhalt'][:70]}...")
 
         if args.schreiben:
+            # >>> AUFRUF IN harness/app/einlesen.py: alte_chunks_loeschen()
             geloescht = alte_chunks_loeschen(client, dokument["id"])
             if geloescht:
                 print(f"  {geloescht} alte Absaetze geloescht")
 
-            # in 100er-Paketen, alles auf einmal ist der Anfrage zu gross
             for start in range(0, len(zeilen), 100):
-                client.table("chunk").insert(zeilen[start:start + 100]).execute()
+                client.table("chunk").insert(zeilen[start : start + 100]).execute()
 
             print(f"  -> {len(zeilen)} Absaetze gespeichert")
 

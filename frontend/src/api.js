@@ -87,14 +87,16 @@ export async function frageWartung(frage, produktId) {
 }
 
 // PDF-Anleitung an das FastAPI-Backend hochladen
-export async function uploadAnleitung(datei) {
+export async function uploadAnleitung(datei, hersteller, modell) {
     const formData = new FormData();
-    // Der Feldname "datei" muss exakt zum Parameter in upload.py passen
+    // Die Feldnamen müssen exakt zu den Parametern in wartung.py passen
     formData.append("datei", datei);
+    formData.append("hersteller", hersteller);
+    formData.append("modell", modell);
 
     let antwort;
     try {
-        antwort = await fetch(`${API_URL}/upload`, {
+        antwort = await fetch(`${API_URL}/anleitung`, {
             method: "POST",
             body: formData,
         });
@@ -153,3 +155,88 @@ export async function anmelden(email, passwort) {
 
     return daten;
 }
+
+
+// --- Waschmaschinen aus der EU-Datenbank EPREL ---
+
+// Holt bei einem Fehler den lesbaren Text aus "detail", sonst einen Standardtext
+async function fehlerAusAntwort(antwort) {
+    try {
+        const daten = await antwort.json();
+        if (typeof daten.detail === "string") return new Error(daten.detail);
+    } catch {
+        /* keine JSON-Antwort */
+    }
+    return new Error(`Backend-Fehler ${antwort.status}`);
+}
+
+// Freie Suche im Produktfinder, z.B. "Miele WK 770".
+// Das Backend sucht erst in unserer Datenbank, dann in EPREL.
+export async function sucheProdukteMitText(text) {
+    // URLSearchParams baut "?text=Miele%20WK%20770" sauber zusammen
+    const parameter = new URLSearchParams({ text: text });
+
+    let antwort;
+    try {
+        antwort = await fetch(`${API_URL}/produktfinder/suche?${parameter}`);
+    } catch {
+        throw new Error("Der Server ist nicht erreichbar.");
+    }
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
+    return antwort.json();
+}
+
+// Übernimmt eine gefundene Maschine in unsere Datenbank (Tabelle produkt)
+export async function speichereAusEprel(eprelNummer) {
+    let antwort;
+    try {
+        antwort = await fetch(`${API_URL}/eprel/speichern`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ eprel_nummer: eprelNummer }),
+        });
+    } catch {
+        throw new Error("Der Server ist nicht erreichbar.");
+    }
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
+    return antwort.json();
+}
+
+// Gespeicherte Waschmaschinen des angemeldeten Benutzers laden
+export async function holeMeineMaschinen(token) {
+    const antwort = await fetch(`${API_URL}/meine-maschinen`, {
+        method: "GET",
+        headers: {
+            //Verbindung mit angemeldetem Benutzer
+            Authorization: `Bearer ${token}`
+        }
+    });
+
+    if (!antwort.ok) {
+        throw new Error("Meine Waschmaschinen konnten nicht geladen werden.");
+    }
+
+    return await antwort.json();
+}
+
+// Sucht eine Betriebsanleitung nach Hersteller und Modell
+export async function sucheAnleitung(hersteller, modell) {
+
+    const antwort = await fetch(`${API_URL}/anleitung/suchen`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            hersteller: hersteller,
+            modell: modell
+        })
+    });
+
+    if (!antwort.ok) {
+        throw new Error("Anleitungssuche noch nicht verfügbar.");
+    }
+
+    return await antwort.json();
+}
+

@@ -26,6 +26,9 @@ create table if not exists public.produkt (
   geraeusch_db        integer,   -- dB(A) beim Schleudern
   eco_dauer_min       integer,   -- Dauer "eco 40-60" in Minuten
   ean                 text,      -- eindeutige Artikelnummer
+  eprel_nummer        text,      -- Registrierungsnummer in der EU-Datenbank EPREL
+
+  constraint produkt_eprel_nummer_uniq unique (eprel_nummer),
 
   constraint produkt_modell_uniq unique (hersteller, modell),
 

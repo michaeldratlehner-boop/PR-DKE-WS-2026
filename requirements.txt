@@ -11,3 +11,5 @@ pydantic-settings>=2.0     # Konfiguration aus der .env
 pytest>=8.0                # Tests
 
 google-genai>=1.0          # Google-SDK für die Gemini-API
+
+python-multipart        # für FastAPI-Uploads (PDFs)

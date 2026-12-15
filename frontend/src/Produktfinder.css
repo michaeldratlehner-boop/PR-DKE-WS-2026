@@ -203,3 +203,75 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Freie Suche unter den Auswahlfeldern: gleiches Raster, Eingabefeld über 2 Spalten,
+   damit der Suchen-Knopf genau unter dem oberen sitzt */
+.pf-textsuche {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 13px 28px;
+    margin-top: 13px;
+}
+
+.pf-textsuche input {
+    grid-column: span 2;
+    height: 37px;
+    padding: 0 13px;
+    border: 1px solid #aaa;
+    border-radius: 12px;
+    background: white;
+    color: #111;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.pf-suchen:disabled {
+    color: #777;
+    cursor: default;
+}
+
+/* Hinweis über den Karten, wenn die Treffer aus EPREL kommen */
+.pf-quelle {
+    margin: -14px 0 16px;
+    font-size: 12px;
+    color: #555;
+}
+
+/* Speichern-Knopf auf einer Karte mit EPREL-Treffer */
+.pf-speichern {
+    width: 100%;
+    height: 30px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 12px;
+    background-color: #d1efc9;
+    color: #111;
+    cursor: pointer;
+}
+
+.pf-speichern:hover:not(:disabled) {
+    background-color: #bce5b2;
+}
+
+.pf-speichern:disabled {
+    background-color: #e1e4ec;
+    cursor: default;
+}
+
+/* Bestätigung nach dem Speichern */
+.pf-gespeichert {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #2e7d32;
+}
+
+@media (max-width: 700px) {
+    .pf-textsuche {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .pf-textsuche input {
+        grid-column: span 1;
+    }
+}

@@ -121,6 +121,7 @@ Die SQL-Dateien werden im **SQL Editor des Supabase-Dashboards** ausgeführt.
 |---|---|
 | Leere Datenbank | `db/schema.sql`, dann `db/03_suche_chunks.sql`, anschließend `db/04_hybride_suche.sql` |
 | Bestehende Datenbank | `01_anpassungen.sql`, `02_produktdaten.sql`, `03_suche_chunks.sql`, anschließend `04_hybride_suche.sql` |
+| EPREL-Übernahme | zusätzlich `07_produkt_eprel.sql` |
 
 `schema.sql` nutzt `create table if not exists` und überspringt damit vorhandene
 Tabellen. Die Migrationen holen nach, was dadurch nicht angewendet wird:
@@ -380,6 +381,44 @@ Die fachliche Relevanz wird gegen die Originalanleitung geprüft.
 Mit `--nur-volltext` lässt sich zum Vergleich ausschließlich die
 Volltextsuche testen.
 
+## Waschmaschinen aus EPREL übernehmen
+
+EPREL ist die EU-Datenbank für Energielabels. Fast jede Waschmaschine, die in
+der EU verkauft wird, steht dort mit Energieklasse, Kapazität, Maßen und
+Verbrauch.
+
+Der Produktfinder hat zwei Suchwege: die Auswahlfelder und ein Textfeld für
+die freie Suche (z.B. „Miele WK 770“). Beide suchen **erst in unserer
+Datenbank** und nur, wenn dort nichts ist, **in EPREL**. Treffer aus EPREL
+haben auf der Karte einen Knopf „Speichern“, der die Maschine in die Tabelle
+`produkt` übernimmt.
+
+Voraussetzungen:
+
+- `EPREL_API_KEY` in der `.env` (den Schlüssel hat Thomas). Ohne Schlüssel
+  startet das Backend trotzdem, es wird dann nur in unserer Datenbank gesucht.
+- `db/07_produkt_eprel.sql` im SQL Editor ausgeführt (neue Spalte `eprel_nummer`).
+
+| Datei | Aufgabe |
+|---|---|
+| `services/eprel_client.py` | Klasse `EprelClient`: fragt EPREL ab, mit Cache und höchstens 5 Anfragen pro Sekunde |
+| `services/eprel_waschmaschine.py` | Klasse `EprelWaschmaschine`: übersetzt die EPREL-Felder in unsere Spalten |
+| `services/produktsuche.py` | die zwei Suchwege: erst Datenbank, dann EPREL |
+| `services/eprel_speichern.py` | entscheidet: neu anlegen, vorhandenes Produkt ergänzen oder nichts tun |
+| `routers/produktfinder.py` | `POST /produktfinder` (Auswahlfelder) und `GET /produktfinder/suche?text=` (freie Suche) |
+| `routers/eprel.py` | `POST /eprel/speichern` |
+| `frontend/src/ProduktKarte.jsx` | eine Karte, bei EPREL-Treffern mit Speichern-Knopf |
+
+Regeln aus den EPREL-Nutzungsbedingungen: Der Schlüssel wird nur für die Suche
+verwendet (liefert mehrere Modelle), nie im Frontend und nie weitergegeben.
+Ein einzelnes Modell zum Speichern holt das Backend ohne Schlüssel.
+
+EPREL filtert selbst nur nach Hersteller. Energieklasse, Kapazität und Höhe
+prüft `produktsuche.py` danach mit denselben Regeln wie in unserer Datenbank.
+EPREL kennt keine Preise und nicht, ob eine Maschine Front- oder Toplader ist.
+`preis_eur` und `bauart` bleiben bei übernommenen Maschinen deshalb leer, und
+der Filter „Bauart“ wird bei der Suche in EPREL nicht berücksichtigt.
+
 ## Traces und Evaluierung
 
 Durchläufe des Wartungs-Endpunkts werden als JSONL-Dateien im Ordner
@@ -463,7 +502,7 @@ automatisch ausgeführt.
 | Chunk-Embeddings für Miele und Siemens (338 insgesamt) | ✅ |
 | Embedding-Anbindung an `POST /wartung` | ✅, ein vollständiger Miele-Testfall geprüft |
 | `finde_produkte` als SQL-Funktion | offen, läuft vorerst im Backend |
-| Produktkatalog aus EPREL | offen |
+| Produktkatalog aus EPREL | ✅ Suche und Speichern einzelner Maschinen (`db/07_produkt_eprel.sql`) |
 | Trace-Aufzeichnung im Wartungs-Endpunkt | ✅ |
 | Golden Dataset und Bewertungsvorlage | Entwurf vorhanden; fachlicher Abgleich und vollständige Evaluierung offen |
 

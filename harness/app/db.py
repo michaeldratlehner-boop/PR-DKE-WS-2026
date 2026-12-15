@@ -11,7 +11,25 @@ def registriere_benutzer(email: str, passwort: str):
     # eigener Client mit dem anon key, damit _client nicht verändert wird
     auth_client = create_client(settings.supabase_url, settings.supabase_anon_key)
     antwort = auth_client.auth.sign_up({"email": email, "password": passwort})
+
+    # Ist die E-Mail schon vergeben, meldet Supabase keinen Fehler, sondern
+    # gibt einen Schein-User ohne identities zurück. Dann nichts eintragen.
+    if not antwort.user or not antwort.user.identities:
+        raise ValueError("E-Mail ist bereits registriert.")
+
+    # zusätzlich eine Zeile in unserer eigenen Tabelle "user" anlegen
+    _client.table("user").insert({
+        "email": email,
+        "auth_id": antwort.user.id,
+    }).execute()
+
     return antwort
+
+
+def hole_user_id(email: str) -> int:
+    """Sucht die id aus unserer Tabelle "user", z.B. für user_produkt."""
+    antwort = _client.table("user").select("id").eq("email", email).single().execute()
+    return antwort.data["id"]
 
 
 def melde_benutzer_an(email: str, passwort: str):
@@ -76,3 +94,88 @@ def suche_wartungs_chunks(
         }
     ).execute()
     return antwort.data or []
+
+
+# ---------------------------------------------------------------------------
+# Produkte aus EPREL speichern (siehe services/eprel_speichern.py)
+# ---------------------------------------------------------------------------
+
+def vereinfache(text: str) -> str:
+    """Macht Namen vergleichbar: ohne Leerzeichen, Großbuchstaben. "WK 770 Q" -> "WK770Q"."""
+    return text.replace(" ", "").upper()
+
+
+def finde_produkte_per_text(suchtext: str, limit: int = 6) -> list[dict]:
+    """Freie Suche, z.B. "Miele WK 770": jedes Wort muss in Hersteller + Modell vorkommen.
+
+    Leerzeichen und Groß/klein sind egal, "WK770" findet also auch "WK 770 Q WPS".
+    """
+    woerter = [vereinfache(wort) for wort in suchtext.split()]
+    alle = _client.table("produkt").select("*").execute().data
+
+    treffer = []
+    for zeile in alle:
+        name = vereinfache(f"{zeile['hersteller']} {zeile['modell']}")
+        if all(wort in name for wort in woerter):
+            treffer.append(zeile)
+    return treffer[:limit]
+
+
+def hole_eprel_nummern_in_db(eprel_nummern: list[str]) -> dict[str, int]:
+    """Welche dieser EPREL-Nummern stehen schon in produkt? Gibt {nummer: produkt_id}."""
+    if not eprel_nummern:
+        return {}
+    antwort = (
+        _client.table("produkt")
+        .select("id, eprel_nummer")
+        .in_("eprel_nummer", eprel_nummern)
+        .execute()
+    )
+    return {zeile["eprel_nummer"]: zeile["id"] for zeile in antwort.data}
+
+
+def finde_produkt_per_name(hersteller: str, modell: str) -> int | None:
+    """Sucht ein Produkt über Hersteller und Modell, Leerzeichen und Groß/klein egal."""
+    antwort = (
+        _client.table("produkt")
+        .select("id, modell")
+        .ilike("hersteller", hersteller)
+        .execute()
+    )
+    for zeile in antwort.data:
+        if vereinfache(zeile["modell"]) == vereinfache(modell):
+            return zeile["id"]
+    return None
+
+
+def finde_hersteller(name: str) -> str | None:
+    """Sucht den Namen in der Tabelle hersteller, Groß/klein egal.
+
+    Gibt die Schreibweise aus der Tabelle zurück ("BOSCH" -> "Bosch") oder None.
+    """
+    antwort = _client.table("hersteller").select("name").execute()
+    for zeile in antwort.data:
+        if zeile["name"].casefold() == name.casefold():
+            return zeile["name"]
+    return None
+
+
+def passender_herstellername(name: str) -> str:
+    """Schreibweise aus der Tabelle hersteller; unbekannte Namen bleiben, wie sie sind.
+
+    Probiert erst den ganzen Namen, dann nur das erste Wort:
+    EPREL schreibt "LG Electronics", bei uns heißt der Hersteller "LG".
+    """
+    erstes_wort = name.split()[0]
+    return finde_hersteller(name) or finde_hersteller(erstes_wort) or name
+
+
+def lege_produkt_an(zeile: dict) -> int:
+    """Fügt ein neues Produkt ein und gibt seine id zurück."""
+    antwort = _client.table("produkt").insert(zeile).execute()
+    return antwort.data[0]["id"]
+
+
+def aktualisiere_produkt(produkt_id: int, zeile: dict) -> None:
+    """Überschreibt die übergebenen Spalten eines vorhandenen Produkts."""
+    _client.table("produkt").update(zeile).eq("id", produkt_id).execute()

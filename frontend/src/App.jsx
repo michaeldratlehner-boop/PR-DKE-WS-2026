@@ -8,9 +8,14 @@ import Benutzerseite from "./Benutzerseite.jsx";
     
 {/*App verwalten den Start der App und "merkt sich auf welcher Seite wir sind"*/}
 export default function App() {
+
     const [seite, setSeite] = useState("start");
+
     //angemeldeter Benutzer (email und token), null = niemand angemeldet
     const [benutzer, setBenutzer] = useState(null);
+
+    // Merkt sich die ausgewählte Waschmaschine
+    const [aktuelleMaschineId, setAktuelleMaschineId] = useState(null);
 
     return (
         <main>
@@ -21,7 +26,11 @@ export default function App() {
                 <Produktfinder setSeite={setSeite} />}
 
             {seite === "wartung" &&
-                <Wartungsfragen setSeite={setSeite} />}
+                <Wartungsfragen
+                    setSeite={setSeite}
+                    benutzer={benutzer}
+                    aktuelleMaschineId={aktuelleMaschineId}
+                />}
 
             {seite === "anmeldung" &&
                 <Anmeldung setSeite={setSeite} setBenutzer={setBenutzer} />}
@@ -29,8 +38,15 @@ export default function App() {
             {seite === "registrierung" &&
                 <Registrierung setSeite={setSeite} setBenutzer={setBenutzer} />}
 
+
             {seite === "benutzer" &&
-                <Benutzerseite setSeite={setSeite} benutzer={benutzer} />}
+                <Benutzerseite
+                    setSeite={setSeite}
+                    benutzer={benutzer}
+                    setBenutzer={setBenutzer}
+                    setAktuelleMaschineId={setAktuelleMaschineId}
+                />}
+
         </main>
     );
 }
