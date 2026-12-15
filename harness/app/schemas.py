@@ -38,6 +38,10 @@ class ProduktfinderAntwort(BaseModel):
     meldung: str | None = None
     hinweis: str = KI_HINWEIS
 
+class HerstellerAntwort(BaseModel):
+    """Die Herstellernamen für das Auswahlfeld im Produktfinder."""
+    hersteller: list[str]
+
 class BenutzerAnfrage(BaseModel):
     """E-Mail und Passwort aus der Anmeldung bzw. Registrierung."""
     email: str

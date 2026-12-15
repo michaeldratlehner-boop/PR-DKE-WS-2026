@@ -38,10 +38,6 @@ def produktfinder_text(text: str) -> ProduktfinderAntwort:
             status_code=503,
             detail="Die Produktdatenbank ist gerade nicht erreichbar.",
         )
-        for z in zeilen
-    ]
-    return ProduktfinderAntwort(treffer=treffer)
-
 
 @router.get("/hersteller", response_model=HerstellerAntwort)
 def hersteller() -> HerstellerAntwort:
