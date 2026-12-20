@@ -152,7 +152,11 @@ class RouterTests(unittest.TestCase):
         einlesen.anleitung_einlesen = Mock(return_value=(7, 42))
         einlesen.embeddings_fuer_produkt = Mock()
         self.einlesen = einlesen
+        anreichern = ModuleType('app.services.produkt_anreichern')
+        anreichern.anreichere_nach_upload = Mock()
         with patch.dict('sys.modules', {
+            'app.services': ModuleType('app.services'),
+            'app.services.produkt_anreichern': anreichern,
             'app': app, 'app.db': db, 'app.llm': llm, 'app.config': config,
             'app.schemas': schemas, 'app.traces': trace_modul, 'app.einlesen': einlesen,
         }):
