@@ -59,6 +59,10 @@ export default function ProduktKarte({ produkt }) {
                 <dd>{zeige(produkt.preis_eur, " €")}</dd>
             </dl>
 
+            {produkt.vollstaendig === false && (
+                <p className="pf-hinweis">Angaben unvollständig</p>
+            )}
+
             {kannSpeichern && (
                 <button
                     className="pf-speichern"
