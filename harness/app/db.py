@@ -179,3 +179,25 @@ def lege_produkt_an(zeile: dict) -> int:
 def aktualisiere_produkt(produkt_id: int, zeile: dict) -> None:
     """Überschreibt die übergebenen Spalten eines vorhandenen Produkts."""
     _client.table("produkt").update(zeile).eq("id", produkt_id).execute()
+
+
+# Unvollständige Produkte (siehe services/produkt_anreichern.py)
+# Ohne diese Werte findet der Produktfinder eine Maschine nicht über die Filter
+KERNFELDER = ("kapazitaet_kg", "energieklasse", "hoehe_cm")
+
+def ist_vollstaendig(zeile: dict) -> bool:
+    return all(zeile.get(feld) is not None for feld in KERNFELDER)
+
+def hole_alle_produkte() -> list[dict]:
+    return _client.table("produkt").select("*").order("id").execute().data
+
+def hole_produkt(produkt_id: int) -> dict | None:
+    daten = _client.table("produkt").select("*").eq("id", produkt_id).execute().data
+    return daten[0] if daten else None
+
+def fuelle_leere_spalten(produkt: dict, zeile: dict) -> dict:
+    """Welche Werte aus zeile fehlen beim Produkt noch? Name bleibt immer unverändert."""
+    return {
+        spalte: wert for spalte, wert in zeile.items()
+        if spalte not in ("hersteller", "modell") and produkt.get(spalte) is None
+    }

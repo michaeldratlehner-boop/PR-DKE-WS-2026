@@ -9,6 +9,7 @@ from app.db import suche_wartungs_chunks
 # >>> IMPORT AUS harness/app/einlesen.py (Upload, Chunking & BackgroundTask-Platzhalter)
 from app.einlesen import anleitung_einlesen, embeddings_fuer_produkt
 from app.llm import generiere_embedding_async, generiere_wartungsantwort
+from app.services.produkt_anreichern import anreichere_nach_upload
 from app.schemas import AnleitungAntwort, Quelle, WartungAnfrage, WartungAntwort
 from app.traces import trace_lauf
 
@@ -188,6 +189,8 @@ async def anleitung_hochladen(
     # 5. Embeddings asynchron im Hintergrund berechnen lassen (Paket C)
     # >>> AUFRUF IN harness/app/einlesen.py: embeddings_fuer_produkt()
     background_tasks.add_task(embeddings_fuer_produkt, produkt_id)
+    # Fehlende Katalogdaten aus EPREL ergänzen
+    background_tasks.add_task(anreichere_nach_upload, produkt_id)
 
     return AnleitungAntwort(
         produkt_id=produkt_id,

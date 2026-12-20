@@ -28,11 +28,16 @@ class Produkt(BaseModel):
     energieklasse: str | None = None
     hoehe_cm: float | None = None
     preis_eur: float | None = None
+    # False, wenn Kapazität, Energieklasse oder Höhe fehlen
+    vollstaendig: bool = True
 
 
 class ProduktfinderAntwort(BaseModel):
+    # Treffer aus unserer Datenbank
     treffer: list[Produkt]
-    # "datenbank" = aus unserer Tabelle produkt, "eprel" = aus der EU-Datenbank
+    # weitere Treffer aus EPREL, ohne die oben schon gezeigten
+    treffer_eprel: list[Produkt] = Field(default_factory=list)
+    # "eprel", wenn die Datenbank nichts hatte und EPREL erreichbar war
     quelle: str = "datenbank"
     # zusätzlicher Hinweis, z.B. wenn EPREL nicht erreichbar war
     meldung: str | None = None
