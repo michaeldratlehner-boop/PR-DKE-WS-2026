@@ -388,8 +388,18 @@ der EU verkauft wird, steht dort mit Energieklasse, Kapazität, Maßen und
 Verbrauch.
 
 Der Produktfinder hat zwei Suchwege: die Auswahlfelder und ein Textfeld für
-die freie Suche (z.B. „Miele WK 770“). Beide suchen **erst in unserer
-Datenbank** und nur, wenn dort nichts ist, **in EPREL**. Treffer aus EPREL
+die freie Suche (z.B. „Miele WK 770“). Beide Suchwege fragen immer unsere 
+Datenbank **und** EPREL. Die Antwort enthält`treffer` (Datenbank) und 
+`treffer_eprel` (ohne die schon gezeigten Maschinen).
+Ist EPREL nicht erreichbar, kommen die Datenbanktreffer mit einem Hinweis.
+
+Vollständig ist ein Produkt mit Kapazität, Energieklasse und Höhe. Fehlende
+Werte werden nach einem PDF-Upload automatisch ergänzt, sonst mit
+`python scripts/produkte_anreichern.py` (Vorschau, `--schreiben` speichert).
+Vorhandene Werte werden nie überschrieben.
+
+EPREL-Anfragen: Timeout 5 s, Cache 1 Stunde, mindestens 0,25 s Abstand.
+Filtersuchen laden bis zu 5 Seiten zu je 100 Maschinen. Treffer aus EPREL
 haben auf der Karte einen Knopf „Speichern“, der die Maschine in die Tabelle
 `produkt` übernimmt.
 
