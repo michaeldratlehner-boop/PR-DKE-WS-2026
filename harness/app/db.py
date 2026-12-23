@@ -201,3 +201,73 @@ def fuelle_leere_spalten(produkt: dict, zeile: dict) -> dict:
         spalte: wert for spalte, wert in zeile.items()
         if spalte not in ("hersteller", "modell") and produkt.get(spalte) is None
     }
+
+
+# ---------------------------------------------------------------------------
+# Meine Waschmaschinen (Tabelle user_produkt, siehe db/08_user_produkt.sql)
+# ---------------------------------------------------------------------------
+
+def benutzer_aus_token(token: str) -> int:
+    """Prüft das Token bei Supabase Auth und gibt die id aus unserer Tabelle "user" zurück.
+
+    Wirft einen Fehler, wenn das Token ungültig oder abgelaufen ist oder es
+    keine passende Zeile in "user" gibt.
+    """
+    antwort = _client.auth.get_user(token)
+    if antwort is None or antwort.user is None:
+        raise ValueError("Ungültiges Token.")
+    zeilen = (
+        _client.table("user")
+        .select("id")
+        .eq("auth_id", str(antwort.user.id))
+        .limit(1)
+        .execute()
+        .data
+    )
+    if not zeilen:
+        raise ValueError("Zu diesem Konto gibt es keinen Benutzer.")
+    return zeilen[0]["id"]
+
+
+def verknuepfe_maschine(user_id: int, produkt_id: int) -> bool:
+    """Fügt die Maschine zum Konto hinzu. True = neu, False = war schon verknüpft."""
+    vorhanden = (
+        _client.table("user_produkt")
+        .select("produkt_id")
+        .eq("user_id", user_id)
+        .eq("produkt_id", produkt_id)
+        .execute()
+        .data
+    )
+    if vorhanden:
+        return False
+    # upsert statt insert: zwei gleichzeitige Klicks erzeugen keinen Fehler
+    _client.table("user_produkt").upsert(
+        {"user_id": user_id, "produkt_id": produkt_id},
+        on_conflict="user_id,produkt_id",
+        ignore_duplicates=True,
+    ).execute()
+    return True
+
+
+def hole_maschinen(user_id: int) -> list[dict]:
+    """Die Maschinen eines Nutzers, jeweils mit der Angabe, ob eine Anleitung vorliegt."""
+    zeilen = (
+        _client.table("user_produkt")
+        .select("produkt_id, erstellt_am, produkt(hersteller, modell, dokument(typ))")
+        .eq("user_id", user_id)
+        .order("erstellt_am")
+        .execute()
+        .data
+    )
+    maschinen = []
+    for zeile in zeilen:
+        produkt = zeile.get("produkt") or {}
+        dokumente = produkt.get("dokument") or []
+        maschinen.append({
+            "produkt_id": zeile["produkt_id"],
+            "hersteller": produkt.get("hersteller", ""),
+            "modell": produkt.get("modell", ""),
+            "hat_anleitung": any(d.get("typ") == "bedienungsanleitung" for d in dokumente),
+        })
+    return maschinen
