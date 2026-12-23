@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 #IN DIESER DATEI WERDEN ALLE EIN- UND AUSGABEFORMATE DEFINIERT!
 
 # Ein gemeinsamer KI-Hinweis (EU AI Act, Art. 50) für alle Antworten
@@ -120,3 +120,30 @@ class EprelSpeichernAntwort(BaseModel):
     modell: str
     # "neu", "aktualisiert" oder "schon_vorhanden"
     status: str
+
+# --- Meine Waschmaschinen ---
+
+class MaschineHinzufuegenAnfrage(BaseModel):
+    """Welche Maschine zum Konto hinzugefügt werden soll: aus unserer Datenbank ODER aus EPREL."""
+    produkt_id: int | None = Field(default=None, gt=0)
+    eprel_nummer: str | None = Field(default=None, pattern=r"^\d{1,12}$")
+
+    @model_validator(mode="after")
+    def genau_eine_angabe(self):
+        if (self.produkt_id is None) == (self.eprel_nummer is None):
+            raise ValueError("Entweder produkt_id oder eprel_nummer angeben.")
+        return self
+
+class MaschineHinzufuegenAntwort(BaseModel):
+    produkt_id: int
+    hersteller: str
+    modell: str
+    # "hinzugefuegt" oder "schon_im_konto"
+    status: str
+
+class MeineMaschine(BaseModel):
+    produkt_id: int
+    hersteller: str
+    modell: str
+    # False, wenn nur Katalogdaten vorliegen (z.B. aus EPREL) und noch keine Anleitung
+    hat_anleitung: bool = False
