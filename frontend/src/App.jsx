@@ -30,6 +30,7 @@ export default function App() {
                     setSeite={setSeite}
                     benutzer={benutzer}
                     aktuelleMaschineId={aktuelleMaschineId}
+                    setAktuelleMaschineId={setAktuelleMaschineId}
                 />}
 
             {seite === "anmeldung" &&

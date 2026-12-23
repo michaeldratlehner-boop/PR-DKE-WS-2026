@@ -7,6 +7,8 @@ Drei mögliche Fälle:
 3. Das Modell ist neu                            -> neue Zeile anlegen ("neu")
 """
 
+from postgrest.exceptions import APIError
+
 from app.db import (
     aktualisiere_produkt,
     finde_produkt_per_name,
@@ -40,4 +42,12 @@ def speichere_waschmaschine(maschine: EprelWaschmaschine) -> tuple[int, str]:
         return produkt_id, "aktualisiert"
 
     # Fall 3: ganz neu
-    return lege_produkt_an(zeile), "neu"
+    try:
+        return lege_produkt_an(zeile), "neu"
+    except APIError as fehler:
+        # Eine zweite Auswahl desselben EPREL-Treffers kann beim INSERT schneller sein.
+        if fehler.code == "23505":
+            vorhanden = hole_eprel_nummern_in_db([maschine.eprel_nummer])
+            if maschine.eprel_nummer in vorhanden:
+                return vorhanden[maschine.eprel_nummer], "schon_vorhanden"
+        raise

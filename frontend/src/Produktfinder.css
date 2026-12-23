@@ -275,3 +275,66 @@
         grid-column: span 1;
     }
 }
+
+/* Knopf "vergleichen" auf einer Karte */
+.pf-vergleichen {
+    width: 100%;
+    height: 30px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 12px;
+    background-color: #dce5f7;
+    color: #111;
+    cursor: pointer;
+}
+
+.pf-vergleichen:hover:not(:disabled),
+.pf-vergleichen[aria-pressed="true"] {
+    background-color: #bdcfee;
+}
+
+.pf-vergleichen:disabled {
+    background-color: #e1e4ec;
+    color: #777;
+    cursor: default;
+}
+
+/* Tabelle mit den zwei ausgewählten Maschinen */
+.pf-tabelle {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    background: #fff;
+    border-radius: 14px;
+    font-size: 13px;
+    text-align: left;
+}
+
+.pf-tabelle th,
+.pf-tabelle td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #e0e7f5;
+    overflow-wrap: anywhere;
+}
+
+.pf-tabelle tbody th {
+    font-weight: normal;
+    color: #666;
+}
+
+.pf-tabelle tbody tr:last-child th,
+.pf-tabelle tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.pf-tabelle thead button {
+    display: block;
+    margin-top: 4px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #555;
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+}

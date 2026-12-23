@@ -80,24 +80,26 @@ export async function frageWartung(frage, produktId) {
     });
 
     if (!antwort.ok) {
-        throw new Error("Fehler bei der Wartungsanfrage");
+        throw await fehlerAusAntwort(antwort);
     }
 
     return await antwort.json();
 }
 
 // PDF-Anleitung an das FastAPI-Backend hochladen
-export async function uploadAnleitung(datei, hersteller, modell) {
+export async function uploadAnleitung(datei, hersteller, modell, token, produktId) {
     const formData = new FormData();
     // Die Feldnamen müssen exakt zu den Parametern in wartung.py passen
     formData.append("datei", datei);
     formData.append("hersteller", hersteller);
     formData.append("modell", modell);
+    if (produktId) formData.append("produkt_id", produktId);
 
     let antwort;
     try {
         antwort = await fetch(`${API_URL}/anleitung`, {
             method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
             body: formData,
         });
     } catch {
@@ -219,24 +221,13 @@ export async function holeMeineMaschinen(token) {
     return await antwort.json();
 }
 
-// Sucht eine Betriebsanleitung nach Hersteller und Modell
-export async function sucheAnleitung(hersteller, modell) {
-
+// Prüft die Anleitung der ausgewählten Maschine und importiert sie bei Bedarf.
+export async function sucheAnleitung(produktId) {
     const antwort = await fetch(`${API_URL}/anleitung/suchen`, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            hersteller: hersteller,
-            modell: modell
-        })
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ produkt_id: produktId }),
     });
-
-    if (!antwort.ok) {
-        throw new Error("Anleitungssuche noch nicht verfügbar.");
-    }
-
-    return await antwort.json();
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
+    return antwort.json();
 }
-

@@ -1,10 +1,6 @@
 import { useState } from 'react';
+import { zeige } from './anzeige.js';
 import { speichereAusEprel } from './api.js';
-
-// Zeigt einen Wert an oder einen Strich, wenn er fehlt
-function zeige(wert, einheit = "") {
-    return wert === null || wert === undefined ? "-" : `${wert}${einheit}`;
-}
 
 // Text nach dem Speichern, je nachdem was das Backend gemacht hat
 const MELDUNGEN = {
@@ -15,7 +11,7 @@ const MELDUNGEN = {
 
 {/*Eine Waschmaschine als Karte. Kommt sie aus EPREL und ist noch nicht bei uns,
    gibt es einen Knopf zum Speichern in unserer Datenbank.*/}
-export default function ProduktKarte({ produkt }) {
+export default function ProduktKarte({ produkt, ausgewaehlt, auswahlVoll, umschalten }) {
 
     // produkt_id ist gesetzt, sobald die Maschine in unserer Datenbank steht
     const [produktId, setProduktId] = useState(produkt.produkt_id);
@@ -59,6 +55,17 @@ export default function ProduktKarte({ produkt }) {
                 <dd>{zeige(produkt.preis_eur, " €")}</dd>
             </dl>
 
+            {/*Für den Vergleich auswählen, höchstens zwei Maschinen*/}
+            <button
+                type="button"
+                className="pf-vergleichen"
+                aria-pressed={ausgewaehlt}
+                disabled={auswahlVoll && !ausgewaehlt}
+                onClick={() => umschalten(produkt)}
+            >
+                {ausgewaehlt ? "✓ ausgewählt" : "vergleichen"}
+            </button>
+
             {kannSpeichern && (
                 <button
                     className="pf-speichern"
@@ -71,7 +78,9 @@ export default function ProduktKarte({ produkt }) {
 
             {/*Nur direkt nach dem Speichern anzeigen*/}
             {meldung && (
-                <p className="pf-gespeichert">{meldung} (Produkt-ID {produktId})</p>
+                <p className="pf-gespeichert">
+                    {meldung} (Produkt-ID {produktId}). Die Anleitung wird im Hintergrund gesucht.
+                </p>
             )}
 
             {fehler && <p className="pf-fehler">{fehler}</p>}

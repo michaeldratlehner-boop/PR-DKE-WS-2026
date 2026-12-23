@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from google.genai import errors
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -144,6 +145,8 @@ class RouterTests(unittest.TestCase):
         app = ModuleType('app'); app.__path__ = []
         db, llm, config, trace_modul = [ModuleType(n) for n in ['app.db', 'app.llm', 'app.config', 'app.traces']]
         db.suche_wartungs_chunks = self.suche
+        self.maschine = db.hole_waschmaschine = Mock(return_value={"id": 7})
+        self.anleitung = db.hole_lesbare_anleitung = Mock(return_value={"id": 1})
         llm.generiere_embedding_async = self.embedding
         llm.generiere_wartungsantwort = self.antwort
         config.settings = SimpleNamespace(gemini_embedding_model='gemini-embedding-2')
@@ -152,9 +155,14 @@ class RouterTests(unittest.TestCase):
         einlesen.anleitung_einlesen = Mock(return_value=(7, 42))
         einlesen.embeddings_fuer_produkt = Mock()
         self.einlesen = einlesen
+        # Prüfung der hochgeladenen PDF: hier gilt jede Datei als Anleitung
+        pdf_pruefung = ModuleType('app.services.anleitungssuche')
+        pdf_pruefung.lies_seiten = Mock(return_value=['Bedienungsanleitung'])
+        self.ist_anleitung = pdf_pruefung.ist_anleitung = Mock(return_value=True)
         with patch.dict('sys.modules', {
             'app': app, 'app.db': db, 'app.llm': llm, 'app.config': config,
             'app.schemas': schemas, 'app.traces': trace_modul, 'app.einlesen': einlesen,
+            'app.services': ModuleType('app.services'), 'app.services.anleitungssuche': pdf_pruefung,
         }):
             router = laden('integration_wartung', 'harness/app/routers/wartung.py')
         api = FastAPI()
@@ -170,6 +178,16 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()['produkt_id'], 7)
         self.einlesen.embeddings_fuer_produkt.assert_called_once_with(7)
+
+    def test_upload_lehnt_datenblatt_ab(self):
+        self.ist_anleitung.return_value = False
+        r = self.client.post(
+            '/anleitung',
+            data={'hersteller': 'Miele', 'modell': 'Testmodell'},
+            files={'datei': ('datenblatt.pdf', b'PDF-Testdaten', 'application/pdf')},
+        )
+        self.assertEqual(r.status_code, 400)
+        self.einlesen.anleitung_einlesen.assert_not_called()
 
     def lese_trace(self):
         dateien = list(Path(self.temp.name).glob('*.jsonl'))
@@ -210,6 +228,26 @@ class RouterTests(unittest.TestCase):
         self.assertNotIn('Interne Testdetails', r.text)
         self.assertEqual(self.lese_trace()['status'], 'fehler')
         self.suche.assert_not_called()
+
+    def test_gemini_limit_nutzt_nur_volltextsuche(self):
+        self.embedding.side_effect = errors.APIError(429, {'error': {'message': 'Limit'}})
+        r = self.client.post('/wartung', json={'frage': 'Testfrage', 'produkt_id': 7})
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(self.suche.call_args.kwargs['embedding'])
+        self.assertIsNone(self.lese_trace()['embedding_modell'])
+
+    def test_fehlende_maschine_startet_keine_modellanfrage(self):
+        self.maschine.return_value = None
+        r = self.client.post('/wartung', json={'frage': 'Testfrage', 'produkt_id': 7})
+        self.assertEqual(r.status_code, 404)
+        self.anleitung.assert_not_called()
+        self.embedding.assert_not_awaited()
+
+    def test_fehlende_anleitung_startet_keine_modellanfrage(self):
+        self.anleitung.return_value = None
+        r = self.client.post('/wartung', json={'frage': 'Testfrage', 'produkt_id': 7})
+        self.assertEqual(r.status_code, 409)
+        self.embedding.assert_not_awaited()
 
     def test_ungueltige_produkt_id_wird_vor_api_abgelehnt(self):
         r = self.client.post('/wartung', json={'frage': 'Testfrage', 'produkt_id': 0})
