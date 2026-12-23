@@ -10,6 +10,7 @@ mit einem Klick bei uns speichern (siehe eprel_speichern.py).
 """
 
 import logging
+from dataclasses import asdict
 
 from app.db import finde_hersteller, finde_produkte, finde_produkte_per_text, hole_eprel_nummern_in_db
 from app.schemas import Produkt, ProduktfinderAnfrage, ProduktfinderAntwort
@@ -106,21 +107,12 @@ def teile_suchtext(suchtext: str) -> tuple[str, str]:
 
 
 def antwort_aus_datenbank(zeilen: list[dict]) -> ProduktfinderAntwort:
-    """Macht aus Zeilen der Tabelle produkt die Karten fürs Frontend."""
-    treffer = [
-        Produkt(
-            produkt_id=z["id"],
-            eprel_nummer=z.get("eprel_nummer"),
-            hersteller=z["hersteller"],
-            modell=z["modell"],
-            bauart=z.get("bauart"),
-            kapazitaet_kg=z.get("kapazitaet_kg"),
-            energieklasse=z.get("energieklasse"),
-            hoehe_cm=z.get("hoehe_cm"),
-            preis_eur=z.get("preis_eur"),
-        )
-        for z in zeilen
-    ]
+    """Macht aus Zeilen der Tabelle produkt die Karten fürs Frontend.
+
+    **zeile übergibt alle Spalten auf einmal. Produkt nimmt davon nur die Felder,
+    die in schemas.py stehen, der Rest wird ignoriert.
+    """
+    treffer = [Produkt(produkt_id=zeile["id"], **zeile) for zeile in zeilen]
     return ProduktfinderAntwort(treffer=treffer, quelle="datenbank")
 
 
@@ -131,18 +123,7 @@ def antwort_aus_eprel(maschinen: list[EprelWaschmaschine], meldung: str | None =
     damit im Frontend kein Speichern-Knopf mehr erscheint.
     """
     schon_da = hole_eprel_nummern_in_db([m.eprel_nummer for m in maschinen])
-    treffer = [
-        Produkt(
-            produkt_id=schon_da.get(m.eprel_nummer),
-            eprel_nummer=m.eprel_nummer,
-            hersteller=m.hersteller,
-            modell=m.modell,
-            kapazitaet_kg=m.kapazitaet_kg,
-            energieklasse=m.energieklasse,
-            hoehe_cm=m.hoehe_cm,
-        )
-        for m in maschinen
-    ]
+    treffer = [Produkt(produkt_id=schon_da.get(m.eprel_nummer), **asdict(m)) for m in maschinen]
     return ProduktfinderAntwort(treffer=treffer, quelle="eprel", meldung=meldung)
 
 

@@ -329,6 +329,10 @@ und Traces ergänzt:
 4. `generiere_wartungsantwort` erhält die gefundenen Absätze als Kontext.
 5. Die API liefert Antwort, Quellen, `gefunden` und `trace_id` zurück.
 
+Ist das Limit von Gemini erreicht (Fehler 429, kostenlos sind 1.000 Embeddings pro
+Tag), sucht der Endpunkt ohne Embedding weiter, also nur mit der Volltextsuche. Im
+Trace steht dann bei `embedding_modell` der Wert `null`.
+
 Ohne Treffer wird „weiß ich nicht“ zurückgegeben und kein Antwortmodell
 aufgerufen. Bei vorhandenen Treffern muss das Modell ebenfalls „weiß ich
 nicht“ ausgeben, wenn die Antwort nicht im Kontext steht. Bei technischen
@@ -418,6 +422,55 @@ prüft `produktsuche.py` danach mit denselben Regeln wie in unserer Datenbank.
 EPREL kennt keine Preise und nicht, ob eine Maschine Front- oder Toplader ist.
 `preis_eur` und `bauart` bleiben bei übernommenen Maschinen deshalb leer, und
 der Filter „Bauart“ wird bei der Suche in EPREL nicht berücksichtigt.
+
+### Zwei Maschinen vergleichen
+
+Im Produktfinder hat jede Karte einen Knopf „vergleichen“. Sind zwei Maschinen
+ausgewählt, zeigt `frontend/src/Vergleich.jsx` ihre Fakten nebeneinander in einer
+Tabelle. Die Auswahl bleibt bei einer neuen Suche erhalten. Das Backend liefert dafür
+im `Produkt` alle Werte des Energielabels mit, ein eigener Endpunkt ist nicht nötig.
+
+### Maschine für Wartungsfragen auswählen
+
+Unter **Wartungsfragen** nach Hersteller oder Modellnummer suchen und das eigene
+Modell auswählen. Ein Treffer aus EPREL wird dabei in den Produktkatalog
+übernommen. Sobald eine durchsuchbare Bedienungsanleitung zur Produkt-ID vorliegt,
+wird das Fragefeld freigeschaltet.
+
+### Anleitungen automatisch holen
+
+EPREL liefert nur die Werte vom Energielabel, **keine Bedienungsanleitungen**.
+Deshalb sucht das Backend die PDF selbst: im Hintergrund nach dem Klick auf
+„Speichern“ und beim Öffnen der Wartungsfragen, falls noch keine da ist.
+
+1. **Links sammeln** – bei Bosch, Siemens, Neff und Constructa von der Produktseite des
+   Herstellers, sonst über eine Websuche (`ddgs`, ohne Schlüssel).
+2. **Herunterladen** – nur von Herstellerseiten und dem Geizhals-Archiv `gzhls.at`
+   (`ERLAUBTE_SEITEN`), höchstens 20 MB.
+3. **Prüfen** – auf der ersten Seite steht „Anleitung“ und das Modell kommt im Text vor.
+   Reparaturanleitungen für Techniker werden abgelehnt.
+4. **Speichern** – PDF in den Storage, Eintrag in `dokument` (mit `quelle = 'web'` und
+   Adresse), Textstücke in `chunk`. Danach werden die Embeddings berechnet.
+
+| Datei | Aufgabe |
+|---|---|
+| `services/anleitungssuche.py` | Schritte 1 bis 3: die richtige PDF finden |
+| `services/anleitung_speichern.py` | Schritt 4, entscheidet: schon vorhanden, neu oder nicht gefunden |
+| `routers/anleitungen.py` | `POST /anleitung/suchen` für die Wartungsfragen |
+| `scripts/anleitungen_nachladen.py` | holt Anleitungen für Maschinen, die schon gespeichert sind |
+
+Stand der Tests (Dezember 2026, je Hersteller nur wenige Modelle):
+
+| Hersteller | Automatische Suche |
+|---|---|
+| Bosch, Siemens, Constructa | ✅ über die Produktseite |
+| Samsung, Miele, AEG, Sharp | teilweise, hängt von der Websuche ab |
+| Beko, LG, Gorenje, Electrolux | ❌ Herstellerseite sperrt Programme (Fehler 403) |
+| Whirlpool, Bauknecht, Privileg, Haier und andere | ❌ keine passende PDF gefunden |
+
+**Wenn nichts gefunden wird**, zeigen die Wartungsfragen den Link zur Anleitungsseite des
+Herstellers (`ANLEITUNGSSEITEN`). Der Nutzer lädt die PDF dort herunter und bei uns hoch.
+`POST /anleitung` prüft dabei, ob es wirklich eine Anleitung ist, und lehnt Datenblätter ab.
 
 ## Traces und Evaluierung
 

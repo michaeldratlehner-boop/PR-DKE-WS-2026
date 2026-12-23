@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPException, UploadFile
+from google.genai import errors
 
 from app import db
 from app.config import settings
@@ -9,7 +10,8 @@ from app.db import suche_wartungs_chunks
 # >>> IMPORT AUS harness/app/einlesen.py (Upload, Chunking & BackgroundTask-Platzhalter)
 from app.einlesen import anleitung_einlesen, embeddings_fuer_produkt
 from app.llm import generiere_embedding_async, generiere_wartungsantwort
-from app.schemas import AnleitungAntwort, Quelle, WartungAnfrage, WartungAntwort
+from app.schemas import MAX_PDF_BYTES, AnleitungAntwort, Quelle, WartungAnfrage, WartungAntwort
+from app.services.anleitungssuche import ist_anleitung, lies_seiten
 from app.traces import trace_lauf
 
 
@@ -40,6 +42,10 @@ def sammle_quellen(absaetze: list[dict]) -> list[Quelle]:
 async def wartung(anfrage: WartungAnfrage) -> WartungAntwort:
     """Erzeugt eine Antwort anhand der Anleitung des ausgewählten Geräts."""
     try:
+        if not await asyncio.to_thread(db.hole_waschmaschine, anfrage.produkt_id):
+            raise HTTPException(404, "Diese Waschmaschine ist nicht im Produktkatalog.")
+        if not await asyncio.to_thread(db.hole_lesbare_anleitung, anfrage.produkt_id):
+            raise HTTPException(409, "Bitte zuerst die Anleitung suchen oder als PDF hochladen.")
         with trace_lauf(
             anfrage.frage,
             produkt_id=anfrage.produkt_id,
@@ -49,10 +55,20 @@ async def wartung(anfrage: WartungAnfrage) -> WartungAntwort:
             lauf["embedding_modell"] = settings.gemini_embedding_model
             lauf["embedding_dimensionen"] = 768
 
-            embedding = await generiere_embedding_async(
-                anfrage.frage,
-                art="frage",
-            )
+            try:
+                embedding = await generiere_embedding_async(
+                    anfrage.frage,
+                    art="frage",
+                )
+            except errors.APIError as fehler:
+                # 429 = Limit von Gemini erreicht. Ohne Embedding (None) benutzt die
+                # Datenbank nur die Volltextsuche. Andere Fehler geben wir weiter.
+                if fehler.code != 429:
+                    raise
+                logger.warning("Gemini-Limit erreicht, es wird nur die Volltextsuche benutzt.")
+                embedding = None
+                lauf["embedding_modell"] = None
+                lauf["embedding_dimensionen"] = None
 
             # 2. Passende Textstellen zum ausgewählten Gerät suchen.
             # Der synchrone Datenbankzugriff läuft in einem separaten Thread.
@@ -106,6 +122,8 @@ async def wartung(anfrage: WartungAnfrage) -> WartungAntwort:
             lauf["ausgabe"] = antwort.model_dump(mode="json")
             return antwort
 
+    except HTTPException:
+        raise
     except Exception:
         logger.exception("Wartungsanfrage fehlgeschlagen")
 
@@ -114,8 +132,6 @@ async def wartung(anfrage: WartungAnfrage) -> WartungAntwort:
             detail="Der Wartungsassistent ist derzeit nicht erreichbar.",
         ) from None
 
-MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB Limit laut Vorgabe
-
 
 @router.post("/anleitung", response_model=AnleitungAntwort)
 async def anleitung_hochladen(
@@ -123,6 +139,7 @@ async def anleitung_hochladen(
     datei: UploadFile = File(...),
     hersteller: str = Form(...),
     modell: str = Form(...),
+    produkt_id: int | None = Form(default=None, gt=0),
     authorization: str | None = Header(default=None),
 ) -> AnleitungAntwort:
     """Lädt eine PDF-Anleitung hoch, zerlegt sie sofort in Chunks und startet Embeddings im Hintergrund."""
@@ -152,6 +169,20 @@ async def anleitung_hochladen(
             detail="Die PDF-Datei darf maximal 20 MB groß sein.",
         )
 
+    # Nur echte Anleitungen annehmen, keine Datenblätter. Die ersten 5 Seiten reichen dafür.
+    seiten = await asyncio.to_thread(lies_seiten, pdf_bytes)
+    if not ist_anleitung(seiten[:5]):
+        raise HTTPException(
+            status_code=400,
+            detail="Das ist keine deutsche Bedienungsanleitung (vielleicht nur ein Datenblatt?).",
+        )
+
+    if produkt_id is not None:
+        maschine = await asyncio.to_thread(db.hole_waschmaschine, produkt_id)
+        if not maschine:
+            raise HTTPException(404, "Diese Waschmaschine ist nicht im Produktkatalog.")
+        hersteller, modell = maschine["hersteller"], maschine["modell"]
+
     # 3. Synchrones Hochladen + Chunking im Worker-Thread (Volltextsuche funktioniert sofort)
     try:
         # >>> AUFRUF IN harness/app/einlesen.py: anleitung_einlesen()
@@ -161,6 +192,7 @@ async def anleitung_hochladen(
             pdf_bytes,
             hersteller,
             modell,
+            produkt_id,
         )
     except Exception:
         logger.exception("Einlesen der Anleitung fehlgeschlagen")
