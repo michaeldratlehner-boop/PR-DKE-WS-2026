@@ -1,9 +1,9 @@
 
-import {useState, useRef, useEffect} from 'react';
-import { frageWartung, uploadAnleitung, holeMeineMaschinen} from './api.js';
+import {useState, useRef} from 'react';
+import { frageWartung, uploadAnleitung } from './api.js';
 import './Wartungsfragen.css';
 
-export default function Wartungsfragen({ setSeite, benutzer, aktuelleMaschineId }) {
+export default function Wartungsfragen({ setSeite, benutzer, aktuelleMaschineId, maschinen, ladeMaschinen }) {
 
     // Speichert die eingegebene Frage
     const [frage, setFrage] = useState("");
@@ -36,33 +36,12 @@ export default function Wartungsfragen({ setSeite, benutzer, aktuelleMaschineId 
     const [uploadLaden, setUploadLaden] = useState(false);
     const [uploadStatus, setUploadStatus] = useState("");
 
-    // Speichert die Waschmaschinen des angemeldeten Benutzers
-    const [maschinen, setMaschinen] = useState([]);
+    // Eine gerade hochgeladene Maschine, falls sie noch nicht in der Liste steht
+    // (ohne Anmeldung gibt es keine Liste)
+    const [neueMaschine, setNeueMaschine] = useState(null);
 
-    /* Paket A fehlt noch: Maschinenliste später aktualisieren
-    // Maschinen laden, wenn der Benutzer angemeldet ist
-    useEffect(() => {
-
-        // Ohne Anmeldung keine gespeicherten Maschinen laden
-        if (!benutzer?.token) {
-            setMaschinen([]);
-            return;
-        }
-
-        async function ladeMaschinen() {
-            try {
-                // Token zeigt dem Backend, zu welchem Benutzer die Maschinen gehören
-                const daten = await holeMeineMaschinen(benutzer.token);
-                setMaschinen(daten);
-            } catch (error) {
-                setFehler(error.message);
-            }
-        }
-
-        ladeMaschinen();
-
-    }, [benutzer?.token]);
-    */
+    // Die gewählte Maschine aus der Liste, um auf eine fehlende Anleitung hinzuweisen
+    const gewaehlt = maschinen.find((m) => String(m.produkt_id) === produktId);
 
     // Zurück zur Startseite
     function handleClickBack() {
@@ -161,11 +140,9 @@ export default function Wartungsfragen({ setSeite, benutzer, aktuelleMaschineId 
                 benutzer?.token
             );
 
-            /* Paket A fehlt noch: Maschinenliste später aktualisieren
-            // Gespeicherte Waschmaschinen erneut aus dem Backend laden
-            const meineMaschinen = await holeMeineMaschinen(benutzer.token);
-            setMaschinen(meineMaschinen);
-    */
+            // Angemeldet: Das Backend hat die Maschine dem Konto hinzugefügt, Liste neu laden
+            if (benutzer?.token) await ladeMaschinen();
+            else setNeueMaschine({ id: String(daten.produkt_id), name: `${daten.hersteller} ${daten.modell}` });
 
             // Neue Maschine automatisch auswählen
             setProduktId(String(daten.produkt_id));
@@ -222,16 +199,28 @@ export default function Wartungsfragen({ setSeite, benutzer, aktuelleMaschineId 
                         >
                             <option value="">Maschine auswählen</option>
 
+                            {/* Gerade hochgeladene Maschine ohne Konto */}
+                            {neueMaschine && !maschinen.some((m) => String(m.produkt_id) === neueMaschine.id) && (
+                                <option value={neueMaschine.id}>{neueMaschine.name}</option>
+                            )}
+
                             {/* Für jede eigene Waschmaschine einen Eintrag anzeigen. */}
                             {maschinen.map((maschine) => (
                                 <option
                                     key={maschine.produkt_id ?? maschine.id}
                                     value={maschine.produkt_id ?? maschine.id}
                                 >
-                                    ID {maschine.produkt_id ?? maschine.id} – {maschine.hersteller} {maschine.modell}
+                                    {maschine.hersteller} {maschine.modell}
                                 </option>
                             ))}
                         </select>
+
+                        {gewaehlt && gewaehlt.hat_anleitung === false && (
+                            <p className="wf-dateiname">
+                                Für diese Maschine ist noch keine Anleitung hinterlegt.
+                                Lade sie hier hoch, damit ich Fragen beantworten kann.
+                            </p>
+                        )}
 
                         <p className="wf-upload-titel">Neue Anleitung hochladen</p>
 

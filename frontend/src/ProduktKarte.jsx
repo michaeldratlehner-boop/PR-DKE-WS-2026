@@ -1,38 +1,30 @@
 import { useState } from 'react';
-import { speichereAusEprel } from './api.js';
 
 // Zeigt einen Wert an oder einen Strich, wenn er fehlt
 function zeige(wert, einheit = "") {
     return wert === null || wert === undefined ? "-" : `${wert}${einheit}`;
 }
 
-// Text nach dem Speichern, je nachdem was das Backend gemacht hat
-const MELDUNGEN = {
-    neu: "Gespeichert",
-    aktualisiert: "Vorhandenes Produkt ergänzt",
-    schon_vorhanden: "War schon gespeichert",
-};
+{/*Eine Waschmaschine als Karte. Der Knopf fügt sie zu den Maschinen des Benutzers hinzu.
+   Ohne Anmeldung führt er zur Anmeldung, die Maschine wird danach automatisch hinzugefügt.
+   Treffer aus EPREL werden vom Backend dabei zuerst in unseren Katalog übernommen.*/}
+export default function ProduktKarte({ produkt, benutzer, meineProduktIds, onHinzufuegen, onAnmelden }) {
 
-{/*Eine Waschmaschine als Karte. Kommt sie aus EPREL und ist noch nicht bei uns,
-   gibt es einen Knopf zum Speichern in unserer Datenbank.*/}
-export default function ProduktKarte({ produkt }) {
-
-    // produkt_id ist gesetzt, sobald die Maschine in unserer Datenbank steht
-    const [produktId, setProduktId] = useState(produkt.produkt_id);
-    const [meldung, setMeldung] = useState("");
+    // wird gesetzt, sobald das Hinzufügen geklappt hat (bei EPREL-Treffern gibt es noch keine produkt_id)
+    const [hinzugefuegt, setHinzugefuegt] = useState(false);
     const [laden, setLaden] = useState(false);
     const [fehler, setFehler] = useState("");
 
-    // Speichern geht nur bei EPREL-Treffern, die wir noch nicht haben
-    const kannSpeichern = !produktId && produkt.eprel_nummer;
+    const imKonto = hinzugefuegt
+        || (produkt.produkt_id != null && meineProduktIds.has(produkt.produkt_id));
 
-    async function handleSpeichern() {
+    async function handleHinzufuegen() {
         setLaden(true);
         setFehler("");
         try {
-            const daten = await speichereAusEprel(produkt.eprel_nummer);
-            setProduktId(daten.produkt_id);
-            setMeldung(MELDUNGEN[daten.status]);
+            const antwort = await onHinzufuegen(produkt);
+            // null: die Anmeldung war abgelaufen, die App hat zur Anmeldung gewechselt
+            if (antwort) setHinzugefuegt(true);
         } catch (e) {
             setFehler(e.message);
         } finally {
@@ -63,19 +55,23 @@ export default function ProduktKarte({ produkt }) {
                 <p className="pf-hinweis">Angaben unvollständig</p>
             )}
 
-            {kannSpeichern && (
+            {imKonto ? (
+                <p className="pf-gespeichert">In deinen Maschinen ✓</p>
+            ) : benutzer ? (
                 <button
                     className="pf-speichern"
-                    onClick={handleSpeichern}
+                    onClick={handleHinzufuegen}
                     disabled={laden}
                 >
-                    {laden ? "Speichert …" : "Speichern"}
+                    {laden ? "Wird hinzugefügt …" : "Zu meinen Maschinen hinzufügen"}
                 </button>
-            )}
-
-            {/*Nur direkt nach dem Speichern anzeigen*/}
-            {meldung && (
-                <p className="pf-gespeichert">{meldung} (Produkt-ID {produktId})</p>
+            ) : (
+                <button
+                    className="pf-speichern"
+                    onClick={() => onAnmelden(produkt)}
+                >
+                    Anmelden und hinzufügen
+                </button>
             )}
 
             {fehler && <p className="pf-fehler">{fehler}</p>}

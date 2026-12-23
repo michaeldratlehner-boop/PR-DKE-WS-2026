@@ -3,7 +3,7 @@ import { anmelden } from './api.js';
 import './Anmeldung.css'
 
 {/*Anmeldeseite: Benutzer gibt E-Mail und Passwort ein und wird über das Backend angemeldet*/}
-export default function Anmeldung({ setSeite, setBenutzer }) {
+export default function Anmeldung({ setSeite, onErfolg, maschineGemerkt }) {
 
     //speichert was in die Felder eingegeben wird
     const [email, setEmail] = useState("");
@@ -25,9 +25,8 @@ export default function Anmeldung({ setSeite, setBenutzer }) {
 
         try {
             const daten = await anmelden(email, passwort);
-            //Benutzer in App.jsx merken und zur Benutzerseite wechseln
-            setBenutzer(daten);
-            setSeite("benutzer");
+            //App.jsx merkt sich den Benutzer und öffnet die richtige Seite
+            await onErfolg(daten);
         } catch (e) {
             setFehler(e.message);
         }
@@ -63,6 +62,10 @@ export default function Anmeldung({ setSeite, setBenutzer }) {
                 className="daten-eingabe"
 
             />
+
+            {maschineGemerkt && (
+                <p>Melde dich an, um die Waschmaschine zu deinen Maschinen hinzuzufügen.</p>
+            )}
 
             {/*Fehlermeldung nur anzeigen, wenn es eine gibt*/}
             {fehler !== "" && <p className="fehler-text">{fehler}</p>}
