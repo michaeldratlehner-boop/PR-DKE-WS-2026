@@ -1,5 +1,13 @@
 import { useState } from 'react';
+import { zeige } from './anzeige.js';
+import { speichereAusEprel } from './api.js';
 
+// Text nach dem Speichern, je nachdem was das Backend gemacht hat
+const MELDUNGEN = {
+    neu: "Gespeichert",
+    aktualisiert: "Vorhandenes Produkt ergänzt",
+    schon_vorhanden: "War schon gespeichert",
+};
 // Zeigt einen Wert an oder einen Strich, wenn er fehlt
 function zeige(wert, einheit = "") {
     return wert === null || wert === undefined ? "-" : `${wert}${einheit}`;
@@ -12,6 +20,13 @@ export default function ProduktKarte({ produkt, benutzer, meineProduktIds, onHin
 
     // wird gesetzt, sobald das Hinzufügen geklappt hat (bei EPREL-Treffern gibt es noch keine produkt_id)
     const [hinzugefuegt, setHinzugefuegt] = useState(false);
+{/*Eine Waschmaschine als Karte. Kommt sie aus EPREL und ist noch nicht bei uns,
+   gibt es einen Knopf zum Speichern in unserer Datenbank.*/}
+export default function ProduktKarte({ produkt, ausgewaehlt, auswahlVoll, umschalten }) {
+
+    // produkt_id ist gesetzt, sobald die Maschine in unserer Datenbank steht
+    const [produktId, setProduktId] = useState(produkt.produkt_id);
+    const [meldung, setMeldung] = useState("");
     const [laden, setLaden] = useState(false);
     const [fehler, setFehler] = useState("");
 
@@ -58,6 +73,18 @@ export default function ProduktKarte({ produkt, benutzer, meineProduktIds, onHin
             {imKonto ? (
                 <p className="pf-gespeichert">In deinen Maschinen ✓</p>
             ) : benutzer ? (
+            {/*Für den Vergleich auswählen, höchstens zwei Maschinen*/}
+            <button
+                type="button"
+                className="pf-vergleichen"
+                aria-pressed={ausgewaehlt}
+                disabled={auswahlVoll && !ausgewaehlt}
+                onClick={() => umschalten(produkt)}
+            >
+                {ausgewaehlt ? "✓ ausgewählt" : "vergleichen"}
+            </button>
+
+            {kannSpeichern && (
                 <button
                     className="pf-speichern"
                     onClick={handleHinzufuegen}
@@ -72,6 +99,13 @@ export default function ProduktKarte({ produkt, benutzer, meineProduktIds, onHin
                 >
                     Anmelden und hinzufügen
                 </button>
+            )}
+
+            {/*Nur direkt nach dem Speichern anzeigen*/}
+            {meldung && (
+                <p className="pf-gespeichert">
+                    {meldung} (Produkt-ID {produktId}). Die Anleitung wird im Hintergrund gesucht.
+                </p>
             )}
 
             {fehler && <p className="pf-fehler">{fehler}</p>}

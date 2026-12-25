@@ -84,6 +84,7 @@ def dokument_anlegen(
     titel: str,
     storage_pfad: str,
     typ: str = "bedienungsanleitung",
+    url: str | None = None,
 ) -> int:
     """Legt die dokument-Zeile an oder aktualisiert sie, falls der Pfad schon existiert."""
     zeile = {
@@ -94,6 +95,11 @@ def dokument_anlegen(
         "datei_pfad": storage_pfad,
         "sprache": "de",
     }
+
+    # Mit Web-Adresse haben wir die PDF selbst gefunden, ohne hat sie jemand hochgeladen
+    if url:
+        zeile["quelle"] = "web"
+        zeile["url"] = url
 
     vorhanden = (
         db_client.table("dokument")
@@ -209,18 +215,22 @@ def anleitung_einlesen(
     pdf_bytes: bytes,
     hersteller: str,
     modell: str,
+    produkt_id: int | None = None,
+    url: str | None = None,
 ) -> tuple[int, int]:
     """
-    Synchroner Gesamtablauf für POST /anleitung:
+    Synchroner Gesamtablauf für POST /anleitung und für Anleitungen aus dem Web
+    (dort sind produkt_id und url schon bekannt):
     1. Produkt in DB sicherstellen
     2. PDF in Storage hochladen
     3. Dokument-Eintrag anlegen/aktualisieren
     4. PDF sofort in Chunks zerlegen und speichern (Volltextsuche funktioniert direkt danach)
     """
-    produkt_id = produkt_sicherstellen(client, hersteller, modell)
+    if produkt_id is None:
+        produkt_id = produkt_sicherstellen(client, hersteller, modell)
     storage_pfad = pdf_hochladen(client, BUCKET, produkt_id, dateiname, pdf_bytes)
     titel = Path(dateiname).stem
-    dokument_id = dokument_anlegen(client, produkt_id, titel, storage_pfad)
+    dokument_id = dokument_anlegen(client, produkt_id, titel, storage_pfad, url=url)
 
     # pdf_bytes direkt weitergeben, um einen unnötigen Re-Download aus dem Storage zu sparen
     zeilen = dokument_zerlegen(

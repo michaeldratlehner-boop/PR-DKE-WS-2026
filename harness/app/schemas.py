@@ -1,6 +1,8 @@
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 #IN DIESER DATEI WERDEN ALLE EIN- UND AUSGABEFORMATE DEFINIERT!
 
+MAX_PDF_BYTES = 20 * 1024 * 1024
+
 # Ein gemeinsamer KI-Hinweis (EU AI Act, Art. 50) für alle Antworten
 KI_HINWEIS = "Du sprichst mit einer KI-Anwendung."
 
@@ -30,6 +32,16 @@ class Produkt(BaseModel):
     preis_eur: float | None = None
     # False, wenn Kapazität, Energieklasse oder Höhe fehlen
     vollstaendig: bool = True
+    # Zusätzliche Fakten für den Vergleich von zwei Maschinen
+    breite_cm: float | None = None
+    tiefe_cm: float | None = None
+    energie_kwh_100: float | None = None
+    wasser_liter_zyklus: float | None = None
+    schleuder_upm: float | None = None
+    schleuderklasse: str | None = None
+    geraeusch_db: float | None = None
+    geraeuschklasse: str | None = None
+    eco_dauer_min: float | None = None
 
 
 class ProduktfinderAntwort(BaseModel):
@@ -120,6 +132,19 @@ class EprelSpeichernAntwort(BaseModel):
     modell: str
     # "neu", "aktualisiert" oder "schon_vorhanden"
     status: str
+
+
+class AnleitungSucheAnfrage(BaseModel):
+    produkt_id: int = Field(gt=0)
+
+
+class AnleitungSucheAntwort(AnleitungAntwort):
+    bereit: bool
+    meldung: str
+    # Adresse der gespeicherten Anleitung
+    url: str | None = None
+    # Seite des Herstellers, auf der man die Anleitung selbst findet
+    hersteller_seite: str | None = None
 
 # --- Meine Waschmaschinen ---
 

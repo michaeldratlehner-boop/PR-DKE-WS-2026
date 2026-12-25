@@ -181,6 +181,20 @@ def aktualisiere_produkt(produkt_id: int, zeile: dict) -> None:
     _client.table("produkt").update(zeile).eq("id", produkt_id).execute()
 
 
+def hole_waschmaschine(produkt_id: int) -> dict | None:
+    antwort = (_client.table("produkt").select("id, hersteller, modell")
+               .eq("id", produkt_id).limit(1).execute())
+    return next(iter(antwort.data), None)
+
+
+def hole_lesbare_anleitung(produkt_id: int) -> dict | None:
+    """Ein Datenblatt oder ein Dokument ohne Text reicht für Wartungsfragen nicht aus."""
+    antwort = (_client.table("dokument").select("id, url, chunk!inner(id)")
+               .eq("produkt_id", produkt_id).eq("typ", "bedienungsanleitung")
+               .limit(1, foreign_table="chunk").limit(1).execute())
+    return next(iter(antwort.data), None)
+
+
 # Unvollständige Produkte (siehe services/produkt_anreichern.py)
 # Ohne diese Werte findet der Produktfinder eine Maschine nicht über die Filter
 KERNFELDER = ("kapazitaet_kg", "energieklasse", "hoehe_cm")

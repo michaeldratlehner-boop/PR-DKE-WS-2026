@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { sucheProdukte, sucheProdukteMitText, holeHersteller } from './api.js';
+import { schluessel } from './anzeige.js';
 import ProduktKarte from './ProduktKarte.jsx';
+import Vergleich from './Vergleich.jsx';
 import './Produktfinder.css';
 
 {/*Produktfinder: Suche über die Auswahlfelder ODER über ein Textfeld.
@@ -40,6 +42,22 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
     const [laden, setLaden] = useState(false);
 
     const [herstellerListe, setHerstellerListe] = useState([]);
+
+    // Die Maschinen für den Vergleich (höchstens zwei). Bleibt bei einer neuen Suche erhalten.
+    const [auswahl, setAuswahl] = useState([]);
+
+    function istAusgewaehlt(produkt) {
+        return auswahl.some((p) => schluessel(p) === schluessel(produkt));
+    }
+
+    // Klick auf "vergleichen": hinzufügen oder, wenn schon ausgewählt, wieder entfernen
+    function umschalten(produkt) {
+        if (istAusgewaehlt(produkt)) {
+            setAuswahl(auswahl.filter((p) => schluessel(p) !== schluessel(produkt)));
+        } else if (auswahl.length < 2) {
+            setAuswahl([...auswahl, produkt]);
+        }
+    }
 
     useEffect(() => {
         holeHersteller()
@@ -240,7 +258,15 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
                         ) : (
                             treffer.map((p) => (
                                 // Treffer aus EPREL haben noch keine produkt_id
+                                // TODO FIX korrekte Darstellung
                                 <ProduktKarte key={p.produkt_id ?? p.eprel_nummer} produkt={p} {...kartenFunktionen} />
+                                <ProduktKarte
+                                    key={schluessel(p)}
+                                    produkt={p}
+                                    ausgewaehlt={istAusgewaehlt(p)}
+                                    auswahlVoll={auswahl.length === 2}
+                                    umschalten={umschalten}
+                                />
                             ))
                         )}
                     </div>
@@ -269,6 +295,8 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
                             Versuche es mit weniger Filtern.
                         </p>
                     )}
+
+                    <Vergleich auswahl={auswahl} umschalten={umschalten} />
 
                     {hinweis && <p className="pf-hinweis">{hinweis}</p>}
 

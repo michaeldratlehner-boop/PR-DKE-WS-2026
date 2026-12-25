@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 
-from app.routers import produktfinder, chat, wartung, benutzer, meine_maschinen
+from app.routers import meine_maschinen, anleitungen, produktfinder, chat, wartung, benutzer
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Waschmaschinen-Harness")
@@ -20,6 +20,7 @@ app.add_middleware(
 app.include_router(produktfinder.router)
 app.include_router(chat.router)
 app.include_router(wartung.router)
+app.include_router(anleitungen.router)
 # Registrierung und Anmeldung
 app.include_router(benutzer.router)
 # Maschinen zum Konto hinzufügen (auch aus EPREL) und auflisten

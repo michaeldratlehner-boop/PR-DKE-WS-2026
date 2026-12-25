@@ -228,3 +228,24 @@
     color: #777;
 }
 
+
+.wf-links label {
+    font-size: 13px;
+}
+
+.wf-links input[type="file"] {
+    height: auto;
+    margin-top: 6px;
+    padding: 8px;
+}
+
+.wf-senden:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+    .wf-layout { padding: 12px 0; width: 100%; }
+    .wf-spalten { grid-template-columns: 1fr; }
+    .wf-haupttitel { font-size: 22px; margin: 20px 0; }
+}

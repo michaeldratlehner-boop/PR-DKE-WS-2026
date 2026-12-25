@@ -13,3 +13,4 @@ pytest>=8.0                # Tests
 google-genai>=1.0          # Google-SDK für die Gemini-API
 
 python-multipart        # für FastAPI-Uploads (PDFs)
+ddgs>=9.6,<10         # Websuche nach Hersteller-PDFs für die Wartung

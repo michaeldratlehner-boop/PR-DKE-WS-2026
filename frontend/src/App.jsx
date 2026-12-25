@@ -148,6 +148,7 @@ export default function App() {
                     setSeite={gehZu}
                     benutzer={benutzer}
                     aktuelleMaschineId={aktuelleMaschineId}
+                    setAktuelleMaschineId={setAktuelleMaschineId}
                     maschinen={meineMaschinen}
                     ladeMaschinen={ladeMaschinen}
                 />}
