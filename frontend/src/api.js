@@ -1,6 +1,10 @@
 // Adresse des Harness. Fällt auf lokal zurück, wenn keine Variable gesetzt ist.
 const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 
+// Wird geworfen, wenn das Backend das Token ablehnt (abgelaufen oder ungültig).
+// Die App meldet den Benutzer dann ab und schickt ihn zur Anmeldung.
+export class AnmeldungAbgelaufen extends Error {}
+
 // Macht aus "6 kg" oder "80 cm" die Zahl 6 bzw. 80. Leer -> null.
 function zahlAusText(text) {
     if (!text) return null;
@@ -99,6 +103,7 @@ export async function uploadAnleitung(datei, hersteller, modell, token, produktI
     try {
         antwort = await fetch(`${API_URL}/anleitung`, {
             method: "POST",
+            // Content-Type setzt der Browser bei FormData selbst (mit boundary)
             headers: token ? { Authorization: `Bearer ${token}` } : {},
             body: formData,
         });
@@ -188,32 +193,48 @@ export async function sucheProdukteMitText(text) {
     return antwort.json();
 }
 
-// Übernimmt eine gefundene Maschine in unsere Datenbank (Tabelle produkt)
-export async function speichereAusEprel(eprelNummer) {
+// Fügt eine Maschine aus dem Produktfinder zum Konto des Benutzers hinzu.
+// Treffer aus unserer Datenbank haben eine produkt_id, Treffer aus EPREL nur eine
+// eprel_nummer (das Backend übernimmt sie dann zuerst in den Katalog).
+export async function fuegeMaschineHinzu(produkt, token) {
+    const body = produkt.produkt_id
+        ? { produkt_id: produkt.produkt_id }
+        : { eprel_nummer: produkt.eprel_nummer };
+
     let antwort;
     try {
-        antwort = await fetch(`${API_URL}/eprel/speichern`, {
+        antwort = await fetch(`${API_URL}/meine-maschinen`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ eprel_nummer: eprelNummer }),
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(body),
         });
     } catch {
         throw new Error("Der Server ist nicht erreichbar.");
     }
+    if (antwort.status === 401) throw new AnmeldungAbgelaufen("Bitte melde dich erneut an.");
     if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return antwort.json();
 }
 
 // Gespeicherte Waschmaschinen des angemeldeten Benutzers laden
 export async function holeMeineMaschinen(token) {
-    const antwort = await fetch(`${API_URL}/meine-maschinen`, {
-        method: "GET",
-        headers: {
-            //Verbindung mit angemeldetem Benutzer
-            Authorization: `Bearer ${token}`
-        }
-    });
+    let antwort;
+    try {
+        antwort = await fetch(`${API_URL}/meine-maschinen`, {
+            method: "GET",
+            headers: {
+                //Verbindung mit angemeldetem Benutzer
+                Authorization: `Bearer ${token}`
+            }
+        });
+    } catch {
+        throw new Error("Der Server ist nicht erreichbar.");
+    }
 
+    if (antwort.status === 401) throw new AnmeldungAbgelaufen("Bitte melde dich erneut an.");
     if (!antwort.ok) {
         throw new Error("Meine Waschmaschinen konnten nicht geladen werden.");
     }
@@ -230,4 +251,7 @@ export async function sucheAnleitung(produktId) {
     });
     if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return antwort.json();
+}
+
+    return await antwort.json();
 }

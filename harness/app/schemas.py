@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 #IN DIESER DATEI WERDEN ALLE EIN- UND AUSGABEFORMATE DEFINIERT!
 
 MAX_PDF_BYTES = 20 * 1024 * 1024
@@ -30,6 +30,8 @@ class Produkt(BaseModel):
     energieklasse: str | None = None
     hoehe_cm: float | None = None
     preis_eur: float | None = None
+    # False, wenn Kapazität, Energieklasse oder Höhe fehlen
+    vollstaendig: bool = True
     # Zusätzliche Fakten für den Vergleich von zwei Maschinen
     breite_cm: float | None = None
     tiefe_cm: float | None = None
@@ -43,8 +45,11 @@ class Produkt(BaseModel):
 
 
 class ProduktfinderAntwort(BaseModel):
+    # Treffer aus unserer Datenbank
     treffer: list[Produkt]
-    # "datenbank" = aus unserer Tabelle produkt, "eprel" = aus der EU-Datenbank
+    # weitere Treffer aus EPREL, ohne die oben schon gezeigten
+    treffer_eprel: list[Produkt] = Field(default_factory=list)
+    # "eprel", wenn die Datenbank nichts hatte und EPREL erreichbar war
     quelle: str = "datenbank"
     # zusätzlicher Hinweis, z.B. wenn EPREL nicht erreichbar war
     meldung: str | None = None
@@ -140,3 +145,30 @@ class AnleitungSucheAntwort(AnleitungAntwort):
     url: str | None = None
     # Seite des Herstellers, auf der man die Anleitung selbst findet
     hersteller_seite: str | None = None
+
+# --- Meine Waschmaschinen ---
+
+class MaschineHinzufuegenAnfrage(BaseModel):
+    """Welche Maschine zum Konto hinzugefügt werden soll: aus unserer Datenbank ODER aus EPREL."""
+    produkt_id: int | None = Field(default=None, gt=0)
+    eprel_nummer: str | None = Field(default=None, pattern=r"^\d{1,12}$")
+
+    @model_validator(mode="after")
+    def genau_eine_angabe(self):
+        if (self.produkt_id is None) == (self.eprel_nummer is None):
+            raise ValueError("Entweder produkt_id oder eprel_nummer angeben.")
+        return self
+
+class MaschineHinzufuegenAntwort(BaseModel):
+    produkt_id: int
+    hersteller: str
+    modell: str
+    # "hinzugefuegt" oder "schon_im_konto"
+    status: str
+
+class MeineMaschine(BaseModel):
+    produkt_id: int
+    hersteller: str
+    modell: str
+    # False, wenn nur Katalogdaten vorliegen (z.B. aus EPREL) und noch keine Anleitung
+    hat_anleitung: bool = False

@@ -1,9 +1,9 @@
 import './Benutzerseite.css'
-import {useEffect, useRef, useState} from 'react';
-import {holeMeineMaschinen, uploadAnleitung} from "./api.js";
+import {useState} from 'react';
+import {uploadAnleitung} from "./api.js";
 
 {/*Mein Konto: zeigt den angemeldeten Benutzer und seine Waschmaschinen*/}
-export default function Benutzerseite({ setSeite, benutzer, setBenutzer, setAktuelleMaschineId }) {
+export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktuelleMaschineId, maschinen, ladeMaschinen }) {
 
     // Speichert den eingegebenen Hersteller und die Modellnummer
     const [herstellerSuche, setHerstellerSuche] = useState("");
@@ -11,9 +11,6 @@ export default function Benutzerseite({ setSeite, benutzer, setBenutzer, setAktu
 
     // Speichert den Link zur Betriebsanleitung
     const [link, setLink] = useState("");
-
-    // Speichert eine mögliche Fehlermeldung
-    const [fehler, setFehler] = useState("");
 
     //Informationen zur Waschmaschine, die neu hochgeladen werden
     const [hersteller, setHersteller] = useState("");
@@ -23,36 +20,8 @@ export default function Benutzerseite({ setSeite, benutzer, setBenutzer, setAktu
     const [uploadLaden, setUploadLaden] = useState(false);
     const [uploadStatus, setUploadStatus] = useState("");
 
-    // Speichert die Waschmaschinen des angemeldeten Benutzers
-    const [maschinen, setMaschinen] = useState([]);
-
     // Speichert die ausgewählte PDF-Datei
     const [datei, setDatei] = useState(null);
-
-    /* Paket A fehlt noch: Maschinenliste später aktualisieren
-    // Maschinen laden, wenn der Benutzer angemeldet ist
-    useEffect(() => {
-
-        // Ohne Anmeldung keine gespeicherten Maschinen laden
-        if (!benutzer?.token) {
-            setMaschinen([]);
-            return;
-        }
-
-        async function ladeMaschinen() {
-            try {
-                // Token zeigt dem Backend, zu welchem Benutzer die Maschinen gehören
-                const daten = await holeMeineMaschinen(benutzer.token);
-                setMaschinen(daten);
-            } catch (error) {
-                setFehler(error.message);
-            }
-        }
-
-        ladeMaschinen();
-
-    }, [benutzer?.token]);
-    */
 
     // Betriebsanleitung hochladen
     async function handleFileUpload() {
@@ -68,17 +37,14 @@ export default function Benutzerseite({ setSeite, benutzer, setBenutzer, setAktu
 
         try {
             // PDF und Gerätedaten an Martins Backend senden
-            const daten = await uploadAnleitung(
+            await uploadAnleitung(
                 datei,
                 hersteller,
                 modell,
                 benutzer?.token
             );
-            /* Paket A fehlt noch: Maschinenliste später aktualisieren
-            // Gespeicherte Waschmaschinen erneut aus dem Backend laden
-            const meineMaschinen = await holeMeineMaschinen(benutzer.token);
-           setMaschinen(meineMaschinen);
-    */
+            // Das Backend hat die Maschine dem Konto hinzugefügt: Liste neu laden
+            await ladeMaschinen();
             setUploadStatus("Betriebsanleitung erfolgreich hochgeladen.");
 
             // Eingaben leeren
@@ -112,10 +78,7 @@ export default function Benutzerseite({ setSeite, benutzer, setBenutzer, setAktu
             {/* Benutzer abmelden */}
             <button
                 className="b-abmelden"
-                onClick={() => {
-                    setBenutzer(null);
-                    setSeite("start");
-                }}
+                onClick={onAbmelden}
             >
                 Abmelden
             </button>
@@ -246,6 +209,9 @@ export default function Benutzerseite({ setSeite, benutzer, setBenutzer, setAktu
                             }}
                         >
                             {maschine.hersteller} {maschine.modell}
+                            {maschine.hat_anleitung === false && (
+                                <small> – noch keine Anleitung</small>
+                            )}
                         </button>
                     ))}
 

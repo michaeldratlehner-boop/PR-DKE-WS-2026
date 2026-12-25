@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 
-from app.routers import anleitungen, produktfinder, chat, wartung, benutzer, eprel
+from app.routers import meine_maschinen, anleitungen, produktfinder, chat, wartung, benutzer
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Waschmaschinen-Harness")
@@ -23,8 +23,8 @@ app.include_router(wartung.router)
 app.include_router(anleitungen.router)
 # Registrierung und Anmeldung
 app.include_router(benutzer.router)
-# Waschmaschinen aus der EU-Datenbank EPREL suchen und speichern
-app.include_router(eprel.router)
+# Maschinen zum Konto hinzufügen (auch aus EPREL) und auflisten
+app.include_router(meine_maschinen.router)
 
 @app.get("/health")
 def health():

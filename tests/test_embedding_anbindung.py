@@ -155,11 +155,15 @@ class RouterTests(unittest.TestCase):
         einlesen.anleitung_einlesen = Mock(return_value=(7, 42))
         einlesen.embeddings_fuer_produkt = Mock()
         self.einlesen = einlesen
+        anreichern = ModuleType('app.services.produkt_anreichern')
+        anreichern.anreichere_nach_upload = Mock()
         # Prüfung der hochgeladenen PDF: hier gilt jede Datei als Anleitung
         pdf_pruefung = ModuleType('app.services.anleitungssuche')
         pdf_pruefung.lies_seiten = Mock(return_value=['Bedienungsanleitung'])
         self.ist_anleitung = pdf_pruefung.ist_anleitung = Mock(return_value=True)
         with patch.dict('sys.modules', {
+            'app.services': ModuleType('app.services'),
+            'app.services.produkt_anreichern': anreichern,
             'app': app, 'app.db': db, 'app.llm': llm, 'app.config': config,
             'app.schemas': schemas, 'app.traces': trace_modul, 'app.einlesen': einlesen,
             'app.services': ModuleType('app.services'), 'app.services.anleitungssuche': pdf_pruefung,

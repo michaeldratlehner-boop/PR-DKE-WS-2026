@@ -8,7 +8,13 @@ import './Produktfinder.css';
 {/*Produktfinder: Suche über die Auswahlfelder ODER über ein Textfeld.
    Das Backend sucht immer erst in unserer Datenbank und nur, wenn dort nichts
    ist, in der EU-Datenbank EPREL.*/}
-export default function Produktfinder({ setSeite }) {
+export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kontoMeldung, onHinzufuegen, onAnmelden }) {
+
+    // IDs der Maschinen im Konto, damit die Karten "In deinen Maschinen" zeigen können
+    const meineProduktIds = new Set(meineMaschinen.map((m) => m.produkt_id));
+
+    // Gemeinsame Angaben für jede Karte
+    const kartenFunktionen = { benutzer, meineProduktIds, onHinzufuegen, onAnmelden };
 
     // Speichert die ausgewählten Filter
     const [filter, setFilter] = useState({
@@ -26,15 +32,15 @@ export default function Produktfinder({ setSeite }) {
 
     // null = noch nicht gesucht, sonst die Liste der Treffer vom Backend
     const [treffer, setTreffer] = useState(null);
-    // "datenbank" oder "eprel": woher die Treffer kommen
-    const [quelle, setQuelle] = useState("datenbank");
+    // weitere Treffer aus EPREL
+    const [trefferEprel, setTrefferEprel] = useState([]);
     // zusätzlicher Hinweis vom Backend, z.B. "EU-Datenbank nicht erreichbar"
     const [meldung, setMeldung] = useState("");
     const [hinweis, setHinweis] = useState("");
     const [fehler, setFehler] = useState("");
-  
+
     const [laden, setLaden] = useState(false);
-  
+
     const [herstellerListe, setHerstellerListe] = useState([]);
 
     // Die Maschinen für den Vergleich (höchstens zwei). Bleibt bei einer neuen Suche erhalten.
@@ -79,12 +85,13 @@ export default function Produktfinder({ setSeite }) {
         try {
             const antwort = await suche();
             setTreffer(antwort.treffer);
-            setQuelle(antwort.quelle);
+            setTrefferEprel(antwort.treffer_eprel || []);
             setMeldung(antwort.meldung || "");
             setHinweis(antwort.hinweis);
         } catch (e) {
             // alte Ergebnisse entfernen, damit keine veralteten Karten stehen bleiben
             setTreffer(null);
+            setTrefferEprel([]);
             setMeldung("");
             setHinweis("");
             setFehler(e.message);
@@ -226,6 +233,9 @@ export default function Produktfinder({ setSeite }) {
                         </form>
                     </div>
 
+                    {/* Rückmeldung nach Anmeldung bzw. Registrierung */}
+                    {kontoMeldung && <p className="pf-gespeichert">{kontoMeldung}</p>}
+
                     {/* Ergebnisbereich 3 Spalten */}
                     <h2 className="pf-ergebnisse-titel">
                         Beste Ergebnisse
@@ -233,12 +243,8 @@ export default function Produktfinder({ setSeite }) {
 
                     {laden && <p className="pf-hinweis">Suche läuft …</p>}
 
-                    {/* Treffer aus EPREL: erklären, woher sie kommen */}
-                    {treffer !== null && treffer.length > 0 && quelle === "eprel" && (
-                        <p className="pf-quelle">
-                            Bei uns nichts gefunden. Diese Maschinen stammen aus der
-                            EU-Datenbank EPREL und lassen sich bei uns speichern.
-                        </p>
+                    {treffer !== null && treffer.length > 0 && (
+                        <p className="pf-quelle">Aus unserer Datenbank</p>
                     )}
 
                     <div className="pf-ergebnisse">
@@ -251,6 +257,9 @@ export default function Produktfinder({ setSeite }) {
                             </>
                         ) : (
                             treffer.map((p) => (
+                                // Treffer aus EPREL haben noch keine produkt_id
+                                // TODO FIX korrekte Darstellung
+                                <ProduktKarte key={p.produkt_id ?? p.eprel_nummer} produkt={p} {...kartenFunktionen} />
                                 <ProduktKarte
                                     key={schluessel(p)}
                                     produkt={p}
@@ -262,11 +271,25 @@ export default function Produktfinder({ setSeite }) {
                         )}
                     </div>
 
+                    {trefferEprel.length > 0 && (
+                        <>
+                            <h2 className="pf-ergebnisse-titel">Weitere aus EPREL</h2>
+                            <p className="pf-quelle">
+                                Auswahl aus der EU-Datenbank, lässt sich zu deinen Maschinen hinzufügen.
+                            </p>
+                            <div className="pf-ergebnisse">
+                                {trefferEprel.map((p) => (
+                                    <ProduktKarte key={p.eprel_nummer} produkt={p} {...kartenFunktionen} />
+                                ))}
+                            </div>
+                        </>
+                    )}
+
                     {fehler && <p className="pf-fehler">{fehler}</p>}
 
                     {meldung && <p className="pf-hinweis">{meldung}</p>}
 
-                    {treffer !== null && treffer.length === 0 && (
+                    {treffer !== null && treffer.length === 0 && trefferEprel.length === 0 && (
                         <p className="pf-hinweis">
                             Keine passende Waschmaschine gefunden!
                             Versuche es mit weniger Filtern.

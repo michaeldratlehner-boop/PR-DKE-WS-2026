@@ -3,7 +3,7 @@ import { registrieren } from './api.js';
 import './Registrierung.css'
 
 {/*Registrierungsseite: legt ein neues Konto an und meldet den Benutzer direkt an*/}
-export default function Registrierung({ setSeite, setBenutzer }) {
+export default function Registrierung({ setSeite, onErfolg, maschineGemerkt }) {
 
     //speichert was in die Felder eingegeben wird
     const [email, setEmail] = useState("");
@@ -38,8 +38,7 @@ export default function Registrierung({ setSeite, setBenutzer }) {
                 return;
             }
 
-            setBenutzer(daten);
-            setSeite("benutzer");
+            await onErfolg(daten);
         } catch (e) {
             setFehler(e.message);
         }
@@ -84,6 +83,10 @@ export default function Registrierung({ setSeite, setBenutzer }) {
                 className="daten-eingabe"
 
             />
+
+            {maschineGemerkt && (
+                <p>Registriere dich, um die Waschmaschine zu deinen Maschinen hinzuzufügen.</p>
+            )}
 
             {/*Fehlermeldung nur anzeigen, wenn es eine gibt*/}
             {fehler !== "" && <p className="fehler-text">{fehler}</p>}

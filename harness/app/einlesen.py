@@ -15,6 +15,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from app.db import _client as client
+from app.db import finde_produkt_per_name
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,11 @@ def produkt_sicherstellen(db_client, hersteller: str, modell: str) -> int:
     )
     if treffer.data:
         return treffer.data[0]["id"]
+
+    # "WK770Q WPS" und "WK 770 Q WPS" sind dieselbe Maschine (z.B. aus EPREL übernommen)
+    vorhanden = finde_produkt_per_name(hersteller, modell)
+    if vorhanden is not None:
+        return vorhanden
 
     # Noch kein passender Eintrag vorhanden -> neues Produkt anlegen
     neu = (

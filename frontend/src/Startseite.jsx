@@ -52,7 +52,7 @@ function User(){
 
 
 {/*setSeite wird übergeben -> kommt von App.jsx*/}
-export default function Startseite({setSeite}){
+export default function Startseite({setSeite, benutzer}){
 
     //müssen innerhalb von function Startseite stehen da sie setSeite benötigen
     function handleClickSearch(){
@@ -64,7 +64,8 @@ export default function Startseite({setSeite}){
     }
 
     function handleClickUser(){
-        setSeite("anmeldung");
+        // Wer schon angemeldet ist, kommt direkt zu seinem Konto
+        setSeite(benutzer ? "benutzer" : "anmeldung");
     }
     return(
 
