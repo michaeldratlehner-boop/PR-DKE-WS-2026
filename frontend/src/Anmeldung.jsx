@@ -2,20 +2,21 @@ import { useState } from 'react';
 import { anmelden } from './api.js';
 import './Anmeldung.css'
 
-{/*Anmeldeseite: Benutzer gibt E-Mail und Passwort ein und wird über das Backend angemeldet*/}
+// Anmeldeseite: Benutzer gibt E-Mail und Passwort ein und wird über das Backend angemeldet.
+// onErfolg (aus App.jsx) merkt sich den Benutzer und fügt eine vorgemerkte Maschine hinzu.
 export default function Anmeldung({ setSeite, onErfolg, maschineGemerkt }) {
 
-    //speichert was in die Felder eingegeben wird
+    // speichert, was in die Felder eingegeben wird
     const [email, setEmail] = useState("");
     const [passwort, setPasswort] = useState("");
     const [fehler, setFehler] = useState("");
 
-    function handleClickRegistrierung(){
+    function handleClickRegistrierung() {
         setSeite("registrierung");
     }
 
-    //async weil wir auf die Antwort vom Backend warten
-    async function handleClickAnmeldung(){
+    // async, weil wir auf die Antwort vom Backend warten
+    async function handleClickAnmeldung() {
         setFehler("");
 
         if (email === "" || passwort === "") {
@@ -25,7 +26,6 @@ export default function Anmeldung({ setSeite, onErfolg, maschineGemerkt }) {
 
         try {
             const daten = await anmelden(email, passwort);
-            //App.jsx merkt sich den Benutzer und öffnet die richtige Seite
             await onErfolg(daten);
         } catch (e) {
             setFehler(e.message);
@@ -35,16 +35,19 @@ export default function Anmeldung({ setSeite, onErfolg, maschineGemerkt }) {
     return (
         <div className="anmeldeseite">
             <button
-                className= "an-zurueck"
-                onClick={() => setSeite("start")}>
+                className="an-zurueck"
+                onClick={() => setSeite("start")}
+            >
                 zurück
             </button>
 
-            <span
-                className = "haupttitel">
+            <span className = "haupttitel">
                 Anmeldung
             </span>
 
+            {maschineGemerkt && (
+                <p>Nach der Anmeldung wird die Maschine zu deinen Maschinen hinzugefügt.</p>
+            )}
 
             <input
                 type="email"
@@ -52,20 +55,15 @@ export default function Anmeldung({ setSeite, onErfolg, maschineGemerkt }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="daten-eingabe"
-
             />
+
             <input
                 type="password"
                 placeholder="Passwort"
                 value={passwort}
                 onChange={(e) => setPasswort(e.target.value)}
                 className="daten-eingabe"
-
             />
-
-            {maschineGemerkt && (
-                <p>Melde dich an, um die Waschmaschine zu deinen Maschinen hinzuzufügen.</p>
-            )}
 
             {/*Fehlermeldung nur anzeigen, wenn es eine gibt*/}
             {fehler !== "" && <p className="fehler-text">{fehler}</p>}
