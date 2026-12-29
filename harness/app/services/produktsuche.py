@@ -27,7 +27,6 @@ ENERGIEKLASSEN = "ABCDEFG"
 
 
 # --- die zwei Suchwege ----------------------------------------------------
-
 def suche_mit_filtern(filter: ProduktfinderAnfrage) -> ProduktfinderAntwort:
     """Suche über die Auswahlfelder."""
     zeilen = finde_produkte(**filter.model_dump(), limit=ANZAHL_TREFFER)
@@ -72,18 +71,17 @@ def suche_mit_text(suchtext: str) -> ProduktfinderAntwort:
 
 
 # --- kleine Hilfsfunktionen -----------------------------------------------
-
 def passt_zu_filtern(maschine: EprelWaschmaschine, filter: ProduktfinderAnfrage) -> bool:
     """Gleiche Regeln wie in unserer Datenbank (siehe finde_produkte in db.py)."""
     # Energieklasse: "mindestens C" heißt A, B oder C
     if filter.energieklasse:
         if maschine.energieklasse not in ENERGIEKLASSEN[: ENERGIEKLASSEN.index(filter.energieklasse) + 1]:
             return False
-    # Kapazität: mindestens so viel
+
     if filter.kapazitaet_kg_min is not None:
         if maschine.kapazitaet_kg is None or maschine.kapazitaet_kg < filter.kapazitaet_kg_min:
             return False
-    # Höhe: höchstens so hoch
+
     if filter.hoehe_cm_max is not None:
         if maschine.hoehe_cm is None or maschine.hoehe_cm > filter.hoehe_cm_max:
             return False
@@ -99,9 +97,7 @@ def sortierung(maschine: EprelWaschmaschine) -> tuple:
 
 def teile_suchtext(suchtext: str) -> tuple[str, str]:
     """Trennt "Miele WK 770" in Hersteller "Miele" und Modell "WK 770".
-
-    Ist das erste Wort kein bekannter Hersteller, gilt alles als Modell.
-    """
+    Ist das erste Wort kein bekannter Hersteller, gilt alles als Modell."""
     woerter = suchtext.split()
     hersteller = finde_hersteller(woerter[0])
     if hersteller:
@@ -130,6 +126,7 @@ def karte_aus_zeile(z: dict) -> Produkt:
         preis_eur=z.get("preis_eur"),
         vollstaendig=ist_vollstaendig(z),
     )
+
 def antwort_aus_datenbank(zeilen: list[dict]) -> ProduktfinderAntwort:
     """Macht aus Zeilen der Tabelle produkt die Karten fürs Frontend.
 
@@ -139,13 +136,8 @@ def antwort_aus_datenbank(zeilen: list[dict]) -> ProduktfinderAntwort:
     treffer = [Produkt(produkt_id=zeile["id"], **zeile) for zeile in zeilen]
     return ProduktfinderAntwort(treffer=treffer, quelle="datenbank")
 
-
 def karten_aus_eprel(maschinen: list[EprelWaschmaschine], gezeigt: list[dict]) -> list[Produkt]:
-    """Karten für alle EPREL-Maschinen, die nicht schon oben stehen.
-
-    Ein unvollständiges Produkt aus der Datenbank bekommt keine produkt_id,
-    damit man es mit "Speichern" ergänzen kann.
-    """
+    """Karten für alle EPREL-Maschinen, die nicht schon oben stehen."""
     neue = [m for m in maschinen if not any(ist_gleiche_maschine(z, m) for z in gezeigt)]
     if not neue:
         return []
