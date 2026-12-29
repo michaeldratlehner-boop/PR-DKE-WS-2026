@@ -9,7 +9,7 @@ from dataclasses import asdict
 
 from app.db import (
     finde_hersteller, finde_produkte, finde_produkte_per_text,
-    hole_alle_produkte, ist_vollstaendig, vereinfache,
+    hole_alle_produkte, hole_eprel_nummern_in_db, ist_vollstaendig, vereinfache,
 )
 from app.schemas import Produkt, ProduktfinderAnfrage, ProduktfinderAntwort
 from app.services.eprel_client import EprelFehler, eprel
@@ -39,7 +39,7 @@ def suche_mit_filtern(filter: ProduktfinderAnfrage) -> ProduktfinderAntwort:
             rohdaten = eprel.suche(hersteller=filter.hersteller or "", anzahl=EPREL_MAXIMUM, seite=seite)
         except EprelFehler as fehler:
             if seite == 1:
-                return antwort(zeilen, fehler=fehler)
+                return baue_antwort(zeilen, fehler=fehler)
             logger.warning("EPREL-Seite %s fehlgeschlagen: %s", seite, fehler)
             break
 
@@ -54,7 +54,7 @@ def suche_mit_filtern(filter: ProduktfinderAnfrage) -> ProduktfinderAntwort:
     meldung = None
     if filter.bauart:
         meldung = "Die EU-Datenbank kennt keine Bauart, dort wurde dieser Filter nicht berücksichtigt."
-    return antwort(zeilen, passende, meldung)
+    return baue_antwort(zeilen, passende, meldung)
 
 
 def suche_mit_text(suchtext: str) -> ProduktfinderAntwort:
@@ -65,9 +65,9 @@ def suche_mit_text(suchtext: str) -> ProduktfinderAntwort:
         # doppelt so viele holen, weil Duplikate noch wegfallen
         rohdaten = eprel.suche(hersteller=hersteller, modell=modell, anzahl=2 * ANZAHL_TREFFER)
     except EprelFehler as fehler:
-        return antwort(zeilen, fehler=fehler)
+        return baue_antwort(zeilen, fehler=fehler)
 
-    return antwort(zeilen, [EprelWaschmaschine.aus_eprel(daten) for daten in rohdaten])
+    return baue_antwort(zeilen, [EprelWaschmaschine.aus_eprel(daten) for daten in rohdaten])
 
 
 # --- kleine Hilfsfunktionen -----------------------------------------------
@@ -77,11 +77,11 @@ def passt_zu_filtern(maschine: EprelWaschmaschine, filter: ProduktfinderAnfrage)
     if filter.energieklasse:
         if maschine.energieklasse not in ENERGIEKLASSEN[: ENERGIEKLASSEN.index(filter.energieklasse) + 1]:
             return False
-
+    # Kapazität: mindestens so viel
     if filter.kapazitaet_kg_min is not None:
         if maschine.kapazitaet_kg is None or maschine.kapazitaet_kg < filter.kapazitaet_kg_min:
             return False
-
+    # Höhe: höchstens so hoch
     if filter.hoehe_cm_max is not None:
         if maschine.hoehe_cm is None or maschine.hoehe_cm > filter.hoehe_cm_max:
             return False
@@ -97,7 +97,9 @@ def sortierung(maschine: EprelWaschmaschine) -> tuple:
 
 def teile_suchtext(suchtext: str) -> tuple[str, str]:
     """Trennt "Miele WK 770" in Hersteller "Miele" und Modell "WK 770".
-    Ist das erste Wort kein bekannter Hersteller, gilt alles als Modell."""
+
+    Ist das erste Wort kein bekannter Hersteller, gilt alles als Modell.
+    """
     woerter = suchtext.split()
     hersteller = finde_hersteller(woerter[0])
     if hersteller:
@@ -113,31 +115,35 @@ def ist_gleiche_maschine(zeile: dict, maschine: EprelWaschmaschine) -> bool:
     return (a.startswith(b) or b.startswith(a)) and vereinfache(zeile["modell"]) == vereinfache(maschine.modell)
 
 
-def karte_aus_zeile(z: dict) -> Produkt:
-    return Produkt(
-        produkt_id=z["id"],
-        eprel_nummer=z.get("eprel_nummer"),
-        hersteller=z["hersteller"],
-        modell=z["modell"],
-        bauart=z.get("bauart"),
-        kapazitaet_kg=z.get("kapazitaet_kg"),
-        energieklasse=z.get("energieklasse"),
-        hoehe_cm=z.get("hoehe_cm"),
-        preis_eur=z.get("preis_eur"),
-        vollstaendig=ist_vollstaendig(z),
-    )
+# --- Antworten bauen ------------------------------------------------------
 
-def antwort_aus_datenbank(zeilen: list[dict]) -> ProduktfinderAntwort:
-    """Macht aus Zeilen der Tabelle produkt die Karten fürs Frontend.
+def karte_aus_zeile(zeile: dict) -> Produkt:
+    """Eine Zeile aus der Tabelle produkt als Karte fürs Frontend.
 
     **zeile übergibt alle Spalten auf einmal. Produkt nimmt davon nur die Felder,
-    die in schemas.py stehen, der Rest wird ignoriert.
+    die in schemas.py stehen, der Rest (z.B. "id", "ean") wird ignoriert.
     """
-    treffer = [Produkt(produkt_id=zeile["id"], **zeile) for zeile in zeilen]
-    return ProduktfinderAntwort(treffer=treffer, quelle="datenbank")
+    return Produkt(produkt_id=zeile["id"], vollstaendig=ist_vollstaendig(zeile), **zeile)
+
+
+def antwort_aus_datenbank(zeilen: list[dict]) -> ProduktfinderAntwort:
+    """Macht aus Zeilen der Tabelle produkt die Karten fürs Frontend."""
+    return ProduktfinderAntwort(treffer=[karte_aus_zeile(z) for z in zeilen], quelle="datenbank")
+
+
+def antwort_aus_eprel(maschinen: list[EprelWaschmaschine], meldung: str | None = None) -> ProduktfinderAntwort:
+    """Karten für EPREL-Maschinen. Ist eine schon gespeichert, bekommt sie ihre produkt_id."""
+    schon_da = hole_eprel_nummern_in_db([m.eprel_nummer for m in maschinen])
+    treffer = [Produkt(**{**asdict(m), "produkt_id": schon_da.get(m.eprel_nummer)}) for m in maschinen]
+    return ProduktfinderAntwort(treffer=treffer, quelle="eprel", meldung=meldung)
+
 
 def karten_aus_eprel(maschinen: list[EprelWaschmaschine], gezeigt: list[dict]) -> list[Produkt]:
-    """Karten für alle EPREL-Maschinen, die nicht schon oben stehen."""
+    """Karten für alle EPREL-Maschinen, die nicht schon oben stehen.
+
+    Ein unvollständiges Produkt aus der Datenbank bekommt keine produkt_id,
+    damit sein Eintrag beim Hinzufügen aus EPREL ergänzt wird.
+    """
     neue = [m for m in maschinen if not any(ist_gleiche_maschine(z, m) for z in gezeigt)]
     if not neue:
         return []
@@ -145,22 +151,13 @@ def karten_aus_eprel(maschinen: list[EprelWaschmaschine], gezeigt: list[dict]) -
     karten = []
     for m in neue[:ANZAHL_TREFFER]:
         zeile = next((z for z in alle if ist_gleiche_maschine(z, m)), None)
-        karten.append(Produkt(
-            produkt_id=zeile["id"] if zeile and ist_vollstaendig(zeile) else None,
-            eprel_nummer=m.eprel_nummer,
-            hersteller=m.hersteller,
-            modell=m.modell,
-            kapazitaet_kg=m.kapazitaet_kg,
-            energieklasse=m.energieklasse,
-            hoehe_cm=m.hoehe_cm,
-        ))
+        produkt_id = zeile["id"] if zeile and ist_vollstaendig(zeile) else None
+        karten.append(Produkt(**{**asdict(m), "produkt_id": produkt_id}))
     return karten
-    schon_da = hole_eprel_nummern_in_db([m.eprel_nummer for m in maschinen])
-    treffer = [Produkt(produkt_id=schon_da.get(m.eprel_nummer), **asdict(m)) for m in maschinen]
-    return ProduktfinderAntwort(treffer=treffer, quelle="eprel", meldung=meldung)
 
 
-def antwort(zeilen, maschinen=(), meldung=None, fehler=None) -> ProduktfinderAntwort:
+def baue_antwort(zeilen, maschinen=(), meldung=None, fehler=None) -> ProduktfinderAntwort:
+    """Fasst Datenbank- und EPREL-Treffer zur Antwort für das Frontend zusammen."""
     quelle = "datenbank" if zeilen or fehler else "eprel"
     if fehler:
         logger.warning("EPREL-Suche fehlgeschlagen: %s", fehler)

@@ -9,6 +9,7 @@ damit keine Logik doppelt gepflegt werden muss.
 import io
 import logging
 import os
+import sys
 import warnings
 from pathlib import Path
 
@@ -245,6 +246,10 @@ def anleitung_einlesen(
 
 def embeddings_fuer_produkt(produkt_id: int) -> None:
     """Ergänzt fehlende Embeddings nach dem Upload im Hintergrund."""
+    # "scripts" liegt im Projektordner, nicht in harness/: sicher auffindbar machen
+    projektordner = str(Path(__file__).resolve().parents[2])
+    if projektordner not in sys.path:
+        sys.path.insert(0, projektordner)
     from app.llm import generiere_embedding
     from scripts.embeddings_ergaenzen import ergaenze_embeddings
 
