@@ -1,6 +1,8 @@
-"""Füllt leere Spalten eines Produkts mit den Werten aus EPREL.
+"""Ergänzt unvollständige Produkte mit Werten aus EPREL.
 
-Vorhandene Werte (Preis, Angaben aus dem Datenblatt) werden nie überschrieben.
+Ein Produkt ist vollständig, wenn Kapazität, Energieklasse und Höhe bekannt sind.
+Ohne diese Werte findet der Produktfinder die Maschine nicht über die Filter.
+Vorhandene Werte werden nie überschrieben, nur leere Spalten werden gefüllt.
 """
 
 import logging
@@ -19,48 +21,64 @@ from app.services.eprel_waschmaschine import EprelWaschmaschine
 logger = logging.getLogger(__name__)
 
 
-def finde_in_eprel(produkt: dict) -> EprelWaschmaschine | None:
-    """Liefert die Maschine nur, wenn die Zuordnung eindeutig ist."""
-    if produkt.get("eprel_nummer"):
-        return EprelWaschmaschine.aus_eprel(eprel.hole_modell(produkt["eprel_nummer"]))
+def _gleicher_hersteller(a: str, b: str) -> bool:
+    a, b = vereinfache(a), vereinfache(b)
+    return a.startswith(b) or b.startswith(a)
 
-    # EPREL sucht nach dem Wortanfang, daher mit und ohne Leerzeichen probieren
-    modell = produkt["modell"]
-    treffer = {}
-    for variante in dict.fromkeys([modell, modell.replace(" ", "")]):
-        for daten in eprel.suche(hersteller=produkt["hersteller"], modell=variante, anzahl=20):
-            maschine = EprelWaschmaschine.aus_eprel(daten)
-            if vereinfache(maschine.modell) == vereinfache(modell):
-                treffer[maschine.eprel_nummer] = maschine
-    return next(iter(treffer.values())) if len(treffer) == 1 else None
+
+def _finde_in_eprel(produkt: dict) -> list[EprelWaschmaschine]:
+    """Alle EPREL-Maschinen, die zu Hersteller und Modell des Produkts passen."""
+    nummer = produkt.get("eprel_nummer")
+    if nummer:
+        return [EprelWaschmaschine.aus_eprel(eprel.hole_modell(nummer))]
+
+    gesucht = vereinfache(produkt["modell"])
+    # EPREL schreibt Modelle oft anders ("WK770Q WPS"), deshalb auch ohne Leerzeichen probieren
+    for suchtext in dict.fromkeys([produkt["modell"], gesucht]):
+        rohdaten = eprel.suche(hersteller=produkt["hersteller"], modell=suchtext, anzahl=20)
+        maschinen = [EprelWaschmaschine.aus_eprel(daten) for daten in rohdaten]
+        treffer = [
+            m for m in maschinen
+            if vereinfache(m.modell) == gesucht and _gleicher_hersteller(m.hersteller, produkt["hersteller"])
+        ]
+        if treffer:
+            return treffer
+    return []
 
 
 def anreichere_produkt(produkt: dict, schreiben: bool = True) -> dict:
-    """Gibt die ergänzten Werte zurück, leer wenn nichts zu tun ist."""
-    maschine = finde_in_eprel(produkt)
-    if maschine is None:
+    """Füllt leere Spalten aus EPREL. Gibt die neuen Werte zurück ({} = nichts getan).
+
+    Ist die Zuordnung nicht eindeutig (mehrere oder keine Treffer), passiert nichts.
+    """
+    treffer = _finde_in_eprel(produkt)
+    if len(treffer) != 1:
         return {}
 
-    # Gehört die EPREL-Nummer schon zu einem anderen Produkt, ist es eine Dublette
-    anderes = hole_eprel_nummern_in_db([maschine.eprel_nummer]).get(maschine.eprel_nummer)
-    if anderes is not None and anderes != produkt["id"]:
-        logger.warning("Produkt %s ist vermutlich eine Dublette von %s.", produkt["id"], anderes)
-        return {}
+    zeile = treffer[0].als_produkt_zeile()
 
-    neu = fuelle_leere_spalten(produkt, maschine.als_produkt_zeile())
+    # Die EPREL-Nummer ist eindeutig: gehört sie schon einem anderen Produkt, lassen wir sie weg.
+    nummer = zeile.get("eprel_nummer")
+    if nummer and produkt.get("eprel_nummer") is None:
+        besitzer = hole_eprel_nummern_in_db([nummer]).get(nummer)
+        if besitzer not in (None, produkt["id"]):
+            zeile.pop("eprel_nummer")
+
+    neu = fuelle_leere_spalten(produkt, zeile)
     if neu and schreiben:
         aktualisiere_produkt(produkt["id"], neu)
     return neu
 
 
 def anreichere_nach_upload(produkt_id: int) -> None:
-    """Hintergrundaufgabe nach POST /anleitung. Darf nie einen Fehler werfen,
-    sonst laufen nachfolgende Aufgaben (Embeddings) nicht mehr."""
+    """Läuft im Hintergrund nach einem PDF-Upload. Fehler werden nur protokolliert."""
     try:
         produkt = hole_produkt(produkt_id)
-        if produkt and not ist_vollstaendig(produkt):
-            anreichere_produkt(produkt)
+        if produkt is None or (ist_vollstaendig(produkt) and produkt.get("eprel_nummer")):
+            return
+        neu = anreichere_produkt(produkt)
+        logger.info("Produkt %s aus EPREL ergänzt: %s", produkt_id, sorted(neu))
     except EprelFehler as fehler:
-        logger.warning("Anreicherung für Produkt %s nicht möglich: %s", produkt_id, fehler)
+        logger.warning("Produkt %s konnte nicht aus EPREL ergänzt werden: %s", produkt_id, fehler)
     except Exception:
-        logger.exception("Anreicherung für Produkt %s fehlgeschlagen", produkt_id)
+        logger.exception("Anreichern von Produkt %s fehlgeschlagen.", produkt_id)

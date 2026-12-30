@@ -5,10 +5,10 @@ import ProduktKarte from './ProduktKarte.jsx';
 import Vergleich from './Vergleich.jsx';
 import './Produktfinder.css';
 
-{/*Produktfinder: Suche über die Auswahlfelder ODER über ein Textfeld.
-   Das Backend sucht immer erst in unserer Datenbank und nur, wenn dort nichts
-   ist, in der EU-Datenbank EPREL.*/}
-export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kontoMeldung, onHinzufuegen, onAnmelden }) {
+// Produktfinder: Suche über die Auswahlfelder ODER über ein Textfeld.
+// Das Backend sucht immer erst in unserer Datenbank und nur, wenn dort nichts
+// ist, in der EU-Datenbank EPREL.
+export default function Produktfinder({ setSeite, benutzer, meineMaschinen = [], kontoMeldung, onHinzufuegen, onAnmelden }) {
 
     // IDs der Maschinen im Konto, damit die Karten "In deinen Maschinen" zeigen können
     const meineProduktIds = new Set(meineMaschinen.map((m) => m.produkt_id));
@@ -24,8 +24,6 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
         kapazitaet: "",
         hoehe: ""
     });
-
-    //const [gesucht, setGesucht] = useState(false);
 
     // Text der freien Suche, z.B. "Miele WK 770"
     const [suchtext, setSuchtext] = useState("");
@@ -59,6 +57,15 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
         }
     }
 
+    // Angaben für den Vergleichsknopf einer Karte
+    function vergleichsFunktionen(produkt) {
+        return {
+            ausgewaehlt: istAusgewaehlt(produkt),
+            auswahlVoll: auswahl.length === 2,
+            umschalten,
+        };
+    }
+
     useEffect(() => {
         holeHersteller()
             .then(setHerstellerListe)
@@ -73,8 +80,6 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
             ...filter,
             [name]: value
         });
-        //Delete
-        //setGesucht(false);
     }
 
     // Führt eine Suche aus und zeigt das Ergebnis an. Beide Suchwege nutzen das.
@@ -147,7 +152,6 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
                         {/* Suchweg 1: Auswahlfelder */}
                         <form className="pf-filter" onSubmit={handleSearch}>
 
-                            {/*Alle Abfragen sind mal mit Beispieldaten*/}
                             <select
                                 name="hersteller"
                                 value={filter.hersteller}
@@ -257,15 +261,12 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
                             </>
                         ) : (
                             treffer.map((p) => (
-                                // Treffer aus EPREL haben noch keine produkt_id
-                                // TODO FIX korrekte Darstellung
-                                <ProduktKarte key={p.produkt_id ?? p.eprel_nummer} produkt={p} {...kartenFunktionen} />
+                                // Treffer aus EPREL haben noch keine produkt_id, schluessel() kennt beide Fälle
                                 <ProduktKarte
                                     key={schluessel(p)}
                                     produkt={p}
-                                    ausgewaehlt={istAusgewaehlt(p)}
-                                    auswahlVoll={auswahl.length === 2}
-                                    umschalten={umschalten}
+                                    {...kartenFunktionen}
+                                    {...vergleichsFunktionen(p)}
                                 />
                             ))
                         )}
@@ -279,7 +280,12 @@ export default function Produktfinder({ setSeite, benutzer, meineMaschinen, kont
                             </p>
                             <div className="pf-ergebnisse">
                                 {trefferEprel.map((p) => (
-                                    <ProduktKarte key={p.eprel_nummer} produkt={p} {...kartenFunktionen} />
+                                    <ProduktKarte
+                                        key={schluessel(p)}
+                                        produkt={p}
+                                        {...kartenFunktionen}
+                                        {...vergleichsFunktionen(p)}
+                                    />
                                 ))}
                             </div>
                         </>

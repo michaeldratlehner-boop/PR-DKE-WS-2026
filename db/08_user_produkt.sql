@@ -35,3 +35,11 @@ select up.user_id, up.produkt_id, p.hersteller, p.modell
 from public.user_produkt up
 join public.produkt p on p.id = up.produkt_id
 order by up.user_id, up.produkt_id;
+
+
+-- Änderungen/Ergänzungen
+alter table public.user_produkt
+  add column if not exists erstellt_am timestamptz not null default now();
+
+-- Supabase-API das Schema neu einlesen lassen
+notify pgrst, 'reload schema';

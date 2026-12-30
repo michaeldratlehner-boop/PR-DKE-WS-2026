@@ -11,7 +11,6 @@ from app.db import suche_wartungs_chunks
 from app.einlesen import anleitung_einlesen, embeddings_fuer_produkt
 from app.llm import generiere_embedding_async, generiere_wartungsantwort
 from app.services.produkt_anreichern import anreichere_nach_upload
-from app.schemas import AnleitungAntwort, Quelle, WartungAnfrage, WartungAntwort
 from app.schemas import MAX_PDF_BYTES, AnleitungAntwort, Quelle, WartungAnfrage, WartungAntwort
 from app.services.anleitungssuche import ist_anleitung, lies_seiten
 from app.traces import trace_lauf

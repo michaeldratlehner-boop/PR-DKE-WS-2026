@@ -11,7 +11,6 @@ Regeln aus unserem EPREL-Schlüssel-PDF:
 - Ergebnisse zwischenspeichern (Cache), um weniger Anfragen zu brauchen.
 """
 
-import threading
 import time
 
 import httpx
@@ -20,13 +19,12 @@ from app.config import settings
 
 ADRESSE = "https://eprel.ec.europa.eu/api/products/washingmachines2019"
 
-# 5 Anfragen pro Sekunde erlaubt -> mindestens 0,25 s Abstand, mit etwas Puffer
+# 5 Anfragen pro Sekunde erlaubt → mindestens 0,25 s Abstand, mit etwas Puffer
 MINDESTABSTAND_S = 0.25
-
-# so lange gilt eine gespeicherte Antwort
-CACHE_DAUER_S = 60 * 60
-# jede Produktsuche fragt EPREL, daher nicht lange warten
+# Wartezeit auf EPREL, bevor wir aufgeben
 TIMEOUT_S = 5
+# So lange bleibt eine Antwort im Cache (1 Stunde)
+CACHE_DAUER_S = 3600
 
 
 class EprelFehler(Exception):
@@ -38,16 +36,15 @@ class EprelClient:
 
     def __init__(self, api_schluessel: str | None):
         self.api_schluessel = api_schluessel
-        # Cache: gleiche Anfrage -> gespeicherte Antwort, statt EPREL erneut zu fragen
+        # Cache: gleiche Anfrage → (Zeitpunkt, Antwort), statt EPREL erneut zu fragen
         self._cache: dict[str, tuple[float, object]] = {}
-        # FastAPI bearbeitet Anfragen parallel, das Limit gilt für alle zusammen
-        self._sperre = threading.Lock()
         self._letzte_anfrage = 0.0
 
     def suche(self, hersteller: str = "", modell: str = "", anzahl: int = 10, seite: int = 1) -> list[dict]:
         """Sucht Waschmaschinen. Gibt die Rohdaten von EPREL zurück.
 
         Das Modell wird nach Wortanfang gesucht: "WAN2812" findet auch "WAN28127".
+        Mit "seite" lassen sich weitere Treffer nachladen (1 = erste Seite).
         """
         if not self.api_schluessel:
             raise EprelFehler("Kein EPREL-Schlüssel in der .env (EPREL_API_KEY).")
@@ -68,9 +65,9 @@ class EprelClient:
     def _anfrage(self, adresse: str, parameter: dict, mit_schluessel: bool):
         """Schickt eine Anfrage an EPREL, mit Cache und Mindestabstand."""
         cache_schluessel = f"{adresse}?{sorted(parameter.items())}"
-        gespeichert = self._cache.get(cache_schluessel)
-        if gespeichert and time.monotonic() - gespeichert[0] < CACHE_DAUER_S:
-            return gespeichert[1]
+        eintrag = self._cache.get(cache_schluessel)
+        if eintrag is not None and time.monotonic() - eintrag[0] < CACHE_DAUER_S:
+            return eintrag[1]
 
         self._kurz_warten()
 
@@ -91,11 +88,10 @@ class EprelClient:
 
     def _kurz_warten(self) -> None:
         """Wartet, falls die letzte Anfrage zu kurz her ist (Limit: 5 pro Sekunde)."""
-        with self._sperre:
-            vergangen = time.monotonic() - self._letzte_anfrage
-            if vergangen < MINDESTABSTAND_S:
-                time.sleep(MINDESTABSTAND_S - vergangen)
-            self._letzte_anfrage = time.monotonic()
+        vergangen = time.monotonic() - self._letzte_anfrage
+        if vergangen < MINDESTABSTAND_S:
+            time.sleep(MINDESTABSTAND_S - vergangen)
+        self._letzte_anfrage = time.monotonic()
 
 
 # Ein gemeinsamer Client für die ganze Anwendung, damit der Cache erhalten bleibt

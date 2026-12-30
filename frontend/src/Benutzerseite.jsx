@@ -1,18 +1,19 @@
 import './Benutzerseite.css'
-import {useState} from 'react';
-import {uploadAnleitung} from "./api.js";
+import { useState } from 'react';
+import { uploadAnleitung } from "./api.js";
 
-{/*Mein Konto: zeigt den angemeldeten Benutzer und seine Waschmaschinen*/}
-export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktuelleMaschineId, maschinen, ladeMaschinen }) {
+// Mein Konto: zeigt den angemeldeten Benutzer und seine Waschmaschinen.
+// Die Maschinenliste (maschinen) und das Neuladen (ladeMaschinen) kommen aus App.jsx.
+export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktuelleMaschineId, maschinen = [], ladeMaschinen }) {
 
-    // Speichert den eingegebenen Hersteller und die Modellnummer
+    // Speichert den eingegebenen Hersteller und die Modellnummer für die Suche
     const [herstellerSuche, setHerstellerSuche] = useState("");
     const [modellSuche, setModellSuche] = useState("");
 
     // Speichert den Link zur Betriebsanleitung
     const [link, setLink] = useState("");
 
-    //Informationen zur Waschmaschine, die neu hochgeladen werden
+    // Informationen zur Waschmaschine, die neu hochgeladen wird
     const [hersteller, setHersteller] = useState("");
     const [modell, setModell] = useState("");
 
@@ -36,15 +37,13 @@ export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktue
         setUploadStatus("Anleitung wird verarbeitet …");
 
         try {
-            // PDF und Gerätedaten an Martins Backend senden
-            await uploadAnleitung(
-                datei,
-                hersteller,
-                modell,
-                benutzer?.token
-            );
-            // Das Backend hat die Maschine dem Konto hinzugefügt: Liste neu laden
-            await ladeMaschinen();
+            // PDF und Gerätedaten an das Backend senden. Mit Token ordnet das Backend
+            // die Maschine dem Konto zu.
+            await uploadAnleitung(datei, hersteller, modell, benutzer?.token);
+
+            // Gespeicherte Waschmaschinen erneut aus dem Backend laden
+            if (ladeMaschinen) await ladeMaschinen();
+
             setUploadStatus("Betriebsanleitung erfolgreich hochgeladen.");
 
             // Eingaben leeren
@@ -67,33 +66,27 @@ export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktue
                 zurück
             </button>
 
-            <span
-                className="haupttitel">
+            <span className="haupttitel">
                 Mein Konto
             </span>
 
-            {/*zeigt an, wer gerade angemeldet ist*/}
+            {/* zeigt an, wer gerade angemeldet ist */}
             {benutzer && <p>Angemeldet als {benutzer.email}</p>}
 
-            {/* Benutzer abmelden */}
-            <button
-                className="b-abmelden"
-                onClick={onAbmelden}
-            >
+            {/* Benutzer abmelden (App.jsx setzt alles zurück und wechselt zur Startseite) */}
+            <button className="b-abmelden" onClick={onAbmelden}>
                 Abmelden
             </button>
 
-
             <div className="b-bereich">
-
 
                 {/* Neue Waschmaschine suchen oder hochladen */}
                 <div className="b-feld">
                     <h2>Waschmaschine hinzufügen</h2>
 
                     <p>
-                        Gib den Hersteller und die Modellnummer
-                        deiner Waschmaschine ein.
+                        Maschinen aus dem Produktfinder lassen sich dort direkt hinzufügen.
+                        Hier kannst du die Anleitung deiner Maschine selbst hochladen.
                     </p>
 
                     {/* Eingabe von Hersteller und Modell */}
@@ -123,7 +116,6 @@ export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktue
                         Du kannst sie auch selbst hochladen.
                     </p>
 
-
                     {/* Alternative: Link zur Anleitung einfügen */}
                     <div className="b-link-bereich">
                         <input
@@ -140,7 +132,7 @@ export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktue
 
                     <p className="b-oder">oder</p>
 
-                    {/* Eingabe von Hersteller und Modell für PDF hochladen */}
+                    {/* Eingabe von Hersteller und Modell für den PDF-Upload */}
                     <div className="b-suche">
                         <input
                             type="text"
@@ -156,7 +148,6 @@ export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktue
                             onChange={(event) => setModell(event.target.value)}
                         />
                     </div>
-
 
                     {/* Betriebsanleitung als PDF auswählen */}
                     <label className="b-upload">
@@ -187,31 +178,26 @@ export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktue
 
                     {/* Ergebnis anzeigen */}
                     {uploadStatus && <p>{uploadStatus}</p>}
-
-
                 </div>
-
 
                 {/* Übersicht der gespeicherten Waschmaschinen */}
                 <div className="b-feld">
                     <h2>Meine Waschmaschinen</h2>
 
-                    {/* Für jede gespeicherte Maschine einen Button anzeigen, um anschließend zu den fragen zu kommen */}
+                    {/* Für jede gespeicherte Maschine einen Button, der zu den Wartungsfragen führt */}
                     {maschinen.map((maschine) => (
                         <button
                             type="button"
                             className="b-maschine"
-                            key={maschine.produkt_id ?? maschine.id}
+                            key={maschine.produkt_id}
                             onClick={() => {
                                 // Maschine auswählen und Wartungsfragen öffnen
-                                setAktuelleMaschineId(maschine.produkt_id ?? maschine.id);
+                                setAktuelleMaschineId(maschine.produkt_id);
                                 setSeite("wartung");
                             }}
                         >
                             {maschine.hersteller} {maschine.modell}
-                            {maschine.hat_anleitung === false && (
-                                <small> – noch keine Anleitung</small>
-                            )}
+                            {maschine.hat_anleitung === false && " (Anleitung fehlt noch)"}
                         </button>
                     ))}
 
@@ -219,10 +205,7 @@ export default function Benutzerseite({ setSeite, benutzer, onAbmelden, setAktue
                         <p>Du hast noch keine Waschmaschine gespeichert.</p>
                     )}
                 </div>
-
-
             </div>
-
         </div>
     );
 }

@@ -2,8 +2,8 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from app.db import finde_produkte, hole_hersteller
-from app.schemas import Produkt, ProduktfinderAnfrage, ProduktfinderAntwort, HerstellerAntwort
+from app.db import hole_hersteller
+from app.schemas import HerstellerAntwort, ProduktfinderAnfrage, ProduktfinderAntwort
 from app.services.produktsuche import suche_mit_filtern, suche_mit_text
 
 logger = logging.getLogger(__name__)

@@ -5,6 +5,26 @@ const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 // Die App meldet den Benutzer dann ab und schickt ihn zur Anmeldung.
 export class AnmeldungAbgelaufen extends Error {}
 
+// Holt bei einem Fehler den lesbaren Text aus "detail", sonst einen Standardtext
+async function fehlerAusAntwort(antwort) {
+    try {
+        const daten = await antwort.json();
+        if (typeof daten.detail === "string") return new Error(daten.detail);
+    } catch {
+        /* keine JSON-Antwort */
+    }
+    return new Error(`Backend-Fehler ${antwort.status}`);
+}
+
+// Schickt eine Anfrage; fetch wirft nur, wenn gar keine Verbindung zustande kam
+async function anfrage(adresse, optionen) {
+    try {
+        return await fetch(`${API_URL}${adresse}`, optionen);
+    } catch {
+        throw new Error("Der Server ist nicht erreichbar.");
+    }
+}
+
 // Macht aus "6 kg" oder "80 cm" die Zahl 6 bzw. 80. Leer -> null.
 function zahlAusText(text) {
     if (!text) return null;
@@ -23,41 +43,18 @@ export async function sucheProdukte(filter) {
         hoehe_cm_max: zahlAusText(filter.hoehe),
     };
 
-    let antwort;
-    try {
-        antwort = await fetch(`${API_URL}/produktfinder`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-        });
-    } catch {
-        // fetch wirft nur, wenn gar keine Verbindung zustande kam
-        throw new Error("Der Server ist nicht erreichbar.");
-    }
-
-    if (!antwort.ok) {
-        let text = `Backend-Fehler ${antwort.status}`;
-        try {
-            // das Backend schickt bei 503 einen lesbaren Text im Feld "detail"
-            const daten = await antwort.json();
-            if (typeof daten.detail === "string") text = daten.detail;
-        } catch {
-            /* keine JSON-Antwort, der Standardtext bleibt */
-        }
-        throw new Error(text);
-    }
-
+    const antwort = await anfrage("/produktfinder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return antwort.json();
 }
 
 // Holt die verfügbaren Hersteller für das Kombofeld.
 export async function holeHersteller() {
-    let antwort;
-    try {
-        antwort = await fetch(`${API_URL}/hersteller`);
-    } catch {
-        throw new Error("Der Server ist nicht erreichbar.");
-    }
+    const antwort = await anfrage("/hersteller");
     if (!antwort.ok) {
         throw new Error("Herstellerliste konnte nicht geladen werden.");
     }
@@ -66,27 +63,16 @@ export async function holeHersteller() {
 }
 
 // Wartungsfrage an das FastAPI-Backend senden
-//export -> damit andere die Funktion importieren können,
-//async -> funktion wartet auf Serverantwort - ohne Benutzeroberfläche zu blockieren
+// export -> damit andere die Funktion importieren können,
+// async -> Funktion wartet auf Serverantwort, ohne die Oberfläche zu blockieren
 export async function frageWartung(frage, produktId) {
-
-    //sendet an API Wartung POST
-    const antwort = await fetch(`${API_URL}/wartung`, {
+    const antwort = await anfrage("/wartung", {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        //Datenübertragung, stringify -> wandelt Text um in json
-        body: JSON.stringify({
-            frage: frage,
-            produkt_id: produktId
-        })
+        headers: { "Content-Type": "application/json" },
+        // stringify wandelt das Objekt in JSON-Text um
+        body: JSON.stringify({ frage: frage, produkt_id: produktId }),
     });
-
-    if (!antwort.ok) {
-        throw await fehlerAusAntwort(antwort);
-    }
-
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return await antwort.json();
 }
 
@@ -99,96 +85,65 @@ export async function uploadAnleitung(datei, hersteller, modell, token, produktI
     formData.append("modell", modell);
     if (produktId) formData.append("produkt_id", produktId);
 
-    let antwort;
-    try {
-        antwort = await fetch(`${API_URL}/anleitung`, {
-            method: "POST",
-            // Content-Type setzt der Browser bei FormData selbst (mit boundary)
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-            body: formData,
-        });
-    } catch {
-        throw new Error("Der Server ist nicht erreichbar.");
-    }
-
-    if (!antwort.ok) {
-        let text = `Upload-Fehler ${antwort.status}`;
-        try {
-            const daten = await antwort.json();
-            if (typeof daten.detail === "string") text = daten.detail;
-        } catch {
-            /* Standardtext bleibt */
-        }
-        throw new Error(text);
-    }
-
+    const antwort = await anfrage("/anleitung", {
+        method: "POST",
+        // Content-Type setzt der Browser bei FormData selbst (mit boundary)
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+    });
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return await antwort.json();
-
 }
 
 // Neues Konto anlegen
 // schickt E-Mail und Passwort an das Backend und gibt email + token zurück
 export async function registrieren(email, passwort) {
-    const antwort = await fetch(`${API_URL}/registrierung`, {
+    const antwort = await anfrage("/registrierung", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email, passwort: passwort })
+        body: JSON.stringify({ email: email, passwort: passwort }),
     });
-
-    const daten = await antwort.json();
-
     if (!antwort.ok) {
         throw new Error("Registrierung fehlgeschlagen. Gibt es die E-Mail schon?");
     }
-
-    return daten;
+    return await antwort.json();
 }
-
 
 // Mit E-Mail und Passwort anmelden
 // bei falschen Daten wird ein Fehler geworfen, den die Anmeldeseite anzeigt
 export async function anmelden(email, passwort) {
-    const antwort = await fetch(`${API_URL}/anmeldung`, {
+    const antwort = await anfrage("/anmeldung", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email, passwort: passwort })
+        body: JSON.stringify({ email: email, passwort: passwort }),
     });
-
-    const daten = await antwort.json();
-
     if (!antwort.ok) {
         throw new Error("E-Mail oder Passwort ist falsch.");
     }
-
-    return daten;
+    return await antwort.json();
 }
 
 
 // --- Waschmaschinen aus der EU-Datenbank EPREL ---
-
-// Holt bei einem Fehler den lesbaren Text aus "detail", sonst einen Standardtext
-async function fehlerAusAntwort(antwort) {
-    try {
-        const daten = await antwort.json();
-        if (typeof daten.detail === "string") return new Error(daten.detail);
-    } catch {
-        /* keine JSON-Antwort */
-    }
-    return new Error(`Backend-Fehler ${antwort.status}`);
-}
 
 // Freie Suche im Produktfinder, z.B. "Miele WK 770".
 // Das Backend sucht erst in unserer Datenbank, dann in EPREL.
 export async function sucheProdukteMitText(text) {
     // URLSearchParams baut "?text=Miele%20WK%20770" sauber zusammen
     const parameter = new URLSearchParams({ text: text });
+    const antwort = await anfrage(`/produktfinder/suche?${parameter}`);
+    if (!antwort.ok) throw await fehlerAusAntwort(antwort);
+    return antwort.json();
+}
 
-    let antwort;
-    try {
-        antwort = await fetch(`${API_URL}/produktfinder/suche?${parameter}`);
-    } catch {
-        throw new Error("Der Server ist nicht erreichbar.");
-    }
+// Übernimmt eine Maschine aus EPREL in unseren Katalog (ohne sie einem Konto zuzuordnen).
+// Gibt produkt_id, hersteller, modell und status zurück.
+export async function speichereAusEprel(eprelNummer) {
+    const antwort = await anfrage("/eprel/speichern", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eprel_nummer: eprelNummer }),
+    });
     if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return antwort.json();
 }
@@ -201,19 +156,14 @@ export async function fuegeMaschineHinzu(produkt, token) {
         ? { produkt_id: produkt.produkt_id }
         : { eprel_nummer: produkt.eprel_nummer };
 
-    let antwort;
-    try {
-        antwort = await fetch(`${API_URL}/meine-maschinen`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(body),
-        });
-    } catch {
-        throw new Error("Der Server ist nicht erreichbar.");
-    }
+    const antwort = await anfrage("/meine-maschinen", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+    });
     if (antwort.status === 401) throw new AnmeldungAbgelaufen("Bitte melde dich erneut an.");
     if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return antwort.json();
@@ -221,37 +171,25 @@ export async function fuegeMaschineHinzu(produkt, token) {
 
 // Gespeicherte Waschmaschinen des angemeldeten Benutzers laden
 export async function holeMeineMaschinen(token) {
-    let antwort;
-    try {
-        antwort = await fetch(`${API_URL}/meine-maschinen`, {
-            method: "GET",
-            headers: {
-                //Verbindung mit angemeldetem Benutzer
-                Authorization: `Bearer ${token}`
-            }
-        });
-    } catch {
-        throw new Error("Der Server ist nicht erreichbar.");
-    }
-
+    const antwort = await anfrage("/meine-maschinen", {
+        method: "GET",
+        // Das Token verbindet die Anfrage mit dem angemeldeten Benutzer
+        headers: { Authorization: `Bearer ${token}` },
+    });
     if (antwort.status === 401) throw new AnmeldungAbgelaufen("Bitte melde dich erneut an.");
     if (!antwort.ok) {
         throw new Error("Meine Waschmaschinen konnten nicht geladen werden.");
     }
-
     return await antwort.json();
 }
 
 // Prüft die Anleitung der ausgewählten Maschine und importiert sie bei Bedarf.
 export async function sucheAnleitung(produktId) {
-    const antwort = await fetch(`${API_URL}/anleitung/suchen`, {
+    const antwort = await anfrage("/anleitung/suchen", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ produkt_id: produktId }),
     });
     if (!antwort.ok) throw await fehlerAusAntwort(antwort);
     return antwort.json();
-}
-
-    return await antwort.json();
 }
