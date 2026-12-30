@@ -7,13 +7,25 @@ import Registrierung from './Registrierung.jsx';
 import Benutzerseite from "./Benutzerseite.jsx";
 import { AnmeldungAbgelaufen, fuegeMaschineHinzu, holeMeineMaschinen } from './api.js';
 
+const SPEICHER_KEY = "benutzer";
+
+// Gespeicherten Benutzer (email + token) lesen, falls vorhanden
+function ladeBenutzer() {
+    try {
+        const text = sessionStorage.getItem(SPEICHER_KEY);
+        return text ? JSON.parse(text) : null;
+    } catch {
+        return null;
+    }
+}
+
 {/*App verwalten den Start der App und "merkt sich auf welcher Seite wir sind"*/}
 export default function App() {
 
     const [seite, setSeite] = useState("start");
 
     //angemeldeter Benutzer (email und token), null = niemand angemeldet
-    const [benutzer, setBenutzer] = useState(null);
+    const [benutzer, setBenutzer] = useState(ladeBenutzer);
 
     // Merkt sich die ausgewählte Waschmaschine
     const [aktuelleMaschineId, setAktuelleMaschineId] = useState(null);
@@ -48,6 +60,15 @@ export default function App() {
             });
         return () => { aktiv = false; };
     }, [benutzer?.token]);
+
+    useEffect(() => {
+    try {
+        if (benutzer) sessionStorage.setItem(SPEICHER_KEY, JSON.stringify(benutzer));
+        else sessionStorage.removeItem(SPEICHER_KEY);
+    } catch {
+        /* Speicher nicht verfügbar: Anmeldung gilt dann nur bis zum Neuladen */
+    }
+}, [benutzer]);
 
     // Seitenwechsel. Wird an alle Seiten als "setSeite" weitergegeben.
     function gehZu(ziel) {
